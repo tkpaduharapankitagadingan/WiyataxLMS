@@ -26,6 +26,7 @@ const ALLOWED_CDN_HOSTS = [
   'drive.google.com',
   'lh3.googleusercontent.com',
   'wiyataxlms.dev',
+  'orgz.top',
   'wiyataxlms.cloud',
   'wiyatax.edu.id',
   'siakad-cloud.app',

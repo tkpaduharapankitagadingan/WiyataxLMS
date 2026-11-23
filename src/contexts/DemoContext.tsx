@@ -412,11 +412,12 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [tourOpen, setTourOpen] = useState(false);
   const [activeTourIndex, setActiveTourIndex] = useState(0);
   const [platformRootDomains, setPlatformRootDomains] = useState<string[]>([
+    'orgz.top',
     'wiyataxlms.cloud',
     'wiyatax.edu.id',
     'siakad-cloud.app',
   ]);
-  const [saasTargetCname, setSaasTargetCname] = useState('edge.wiyataxlms.cloud');
+  const [saasTargetCname, setSaasTargetCname] = useState('edge.orgz.top');
   const [resolvedTenantDomain, setResolvedTenantDomain] =
     useState<TenantResolutionPayload['tenantDomain']>(null);
   const [isDemoHost, setIsDemoHost] = useState(true);

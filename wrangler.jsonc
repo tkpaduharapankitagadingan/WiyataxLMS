@@ -18,7 +18,7 @@
     ]
   },
   "vars": {
-    "SAAS_ROOT_DOMAINS": "wiyataxlms.cloud,wiyatax.edu.id,siakad-cloud.app",
+    "SAAS_ROOT_DOMAINS": "orgz.top,wiyataxlms.cloud,wiyatax.edu.id,siakad-cloud.app",
     "R2_FREE_TIER_GUARD": "true",
     "R2_MAX_STORAGE_BYTES": "8589934592",
     "R2_MAX_MONTHLY_CLASS_A": "800000",

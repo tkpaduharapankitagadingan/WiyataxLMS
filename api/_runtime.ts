@@ -2,6 +2,7 @@ import firebaseConfig from '../firebase-applet-config.json' with { type: 'json' 
 import type { WorkerEnv } from './_cfTypes.ts';
 
 export const DEFAULT_SAAS_ROOT_DOMAINS = [
+  'orgz.top',
   'wiyataxlms.cloud',
   'wiyatax.edu.id',
   'siakad-cloud.app',
