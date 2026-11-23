@@ -1,5 +1,10 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
+import type { WorkerEnv } from '../_cfTypes.ts';
+import {
+  checkEdgeRateLimit,
+  getFirebaseTargets,
+  getRuntimeEnv,
+} from '../_runtime.ts';
 
 interface ChatTurnInput {
   role: 'user' | 'model';
@@ -33,11 +38,6 @@ interface KnowledgeCache {
 }
 
 let cachedKnowledge: KnowledgeCache | null = null;
-
-function getEnv(key: string): string {
-  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-  return proc?.env?.[key] || '';
-}
 
 function str(fields: Record<string, FirestoreRestValue> | undefined, key: string, fb = ''): string {
   return fields?.[key]?.stringValue ?? fb;
@@ -94,25 +94,18 @@ Operating Hours: Mon – Sat · 07:30 – 16:00 WIB
 - Webhooks: Supports outbound JSON notifications for post.published, event.published, ppdb.created, and backup.completed.
 `;
 
-async function buildLivePublicKnowledge(): Promise<KnowledgeCache> {
+async function buildLivePublicKnowledge(env?: WorkerEnv): Promise<KnowledgeCache> {
   const now = Date.now();
   if (cachedKnowledge && cachedKnowledge.expiresAt > now) {
     return cachedKnowledge;
   }
 
-  const projectId = getEnv('FIREBASE_PROJECT_ID') || firebaseConfig.projectId || '';
-  const databaseId =
-    getEnv('FIREBASE_DATABASE_ID') ||
-    (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-    'ai-studio-wiyataxlms-815fceb1-127f-433d-8dc9-6edca734e57a';
+  const { projectId, firestoreBaseUrl: baseUrl } = getFirebaseTargets(env);
 
   const counts = { posts: 0, help: 0, events: 0, downloads: 0, teachers: 0 };
   const dynamicSections: string[] = [];
 
   if (projectId) {
-    const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      projectId
-    )}/databases/${encodeURIComponent(databaseId)}/documents`;
 
     const fetchWithTimeout = async (url: string, init?: RequestInit, timeoutMs = 2500) => {
       const controller = new AbortController();
@@ -329,19 +322,41 @@ STRICT SECURITY GUARDRAILS (MUST OBEY):
 ${knowledgeText}`;
 }
 
-export async function GET(): Promise<Response> {
-  const knowledge = await buildLivePublicKnowledge();
+export async function GET(_request?: Request, env?: WorkerEnv): Promise<Response> {
+  const knowledge = await buildLivePublicKnowledge(env);
   return Response.json({
     service: 'WiyataxLMS AI FAQ Assistant',
     model: 'gemini-3.1-flash-lite',
     thinkingLevel: 'MINIMAL',
-    geminiConfigured: Boolean(getEnv('GEMINI_API_KEY')),
+    geminiConfigured: Boolean(getRuntimeEnv('GEMINI_API_KEY', env)),
     indexedCounts: knowledge.counts,
     guardrailsActive: true,
   });
 }
 
-export async function POST(request: Request): Promise<Response> {
+export async function POST(request: Request, env?: WorkerEnv): Promise<Response> {
+  const rl = await checkEdgeRateLimit({
+    request,
+    env,
+    bucket: 'gemini-chat',
+    limit: 20,
+  });
+  if (!rl.allowed) {
+    return Response.json(
+      {
+        error: 'Rate limit exceeded for AI FAQ requests. Please wait a minute before retrying.',
+      },
+      {
+        status: 429,
+        headers: {
+          'X-RateLimit-Limit': String(rl.limit),
+          'X-RateLimit-Remaining': '0',
+          'X-RateLimit-Reset': String(rl.resetEpochSec),
+        },
+      }
+    );
+  }
+
   let body: {
     messages?: ChatTurnInput[];
     mode?: string;
@@ -415,7 +430,7 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  const apiKey = getEnv('GEMINI_API_KEY');
+  const apiKey = getRuntimeEnv('GEMINI_API_KEY', env);
   if (!apiKey) {
     return Response.json(
       {
@@ -429,7 +444,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const mode = body.mode === 'developer' ? 'developer' : 'parent';
-  const knowledge = await buildLivePublicKnowledge();
+  const knowledge = await buildLivePublicKnowledge(env);
   const systemInstruction = buildSystemInstruction(
     knowledge.summaryText,
     mode,

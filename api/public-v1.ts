@@ -1,4 +1,10 @@
-import firebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
+import type { WorkerEnv } from './_cfTypes.ts';
+import {
+  checkEdgeRateLimit,
+  getFirebaseTargets,
+  normalizeHostname,
+} from './_runtime.ts';
+import { resolveTenantByHostname } from './tenant-resolve.ts';
 
 interface FirestoreRestValue {
   stringValue?: string;
@@ -11,11 +17,6 @@ interface FirestoreRestValue {
 interface FirestoreRestDoc {
   name: string;
   fields?: Record<string, FirestoreRestValue>;
-}
-
-function getEnv(key: string): string {
-  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-  return proc?.env?.[key] || '';
 }
 
 async function sha256Hex(input: string): Promise<string> {
@@ -42,19 +43,12 @@ function num(fields: Record<string, FirestoreRestValue> | undefined, key: string
   return fb;
 }
 
-export async function GET(request: Request): Promise<Response> {
+export async function GET(request: Request, env?: WorkerEnv): Promise<Response> {
   const startedAt = Date.now();
   const url = new URL(request.url);
   const resource = (url.searchParams.get('resource') || 'all').toLowerCase();
 
-  const projectId = getEnv('FIREBASE_PROJECT_ID') || firebaseConfig.projectId || '';
-  const databaseId =
-    getEnv('FIREBASE_DATABASE_ID') ||
-    (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-    'ai-studio-wiyataxlms-815fceb1-127f-433d-8dc9-6edca734e57a';
-  const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-    projectId
-  )}/databases/${encodeURIComponent(databaseId)}/documents`;
+  const { projectId, firestoreBaseUrl: baseUrl } = getFirebaseTargets(env);
 
   // Optional API Key verification
   const apiKey = request.headers.get('x-api-key') || url.searchParams.get('api_key') || '';
@@ -85,14 +79,50 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
+  const rl = await checkEdgeRateLimit({
+    request,
+    env,
+    bucket: 'public-v1',
+    identifier: apiKeyVerified ? `key:${apiKeyPrefix}` : undefined,
+    limit: rateLimitPerMin,
+  });
+
+  if (!rl.allowed) {
+    return Response.json(
+      {
+        error: 'Rate limit exceeded. Retry in next 60s window or authenticate with a higher-quota X-API-Key.',
+        rateLimitPerMin: rl.limit,
+      },
+      {
+        status: 429,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'X-RateLimit-Limit': String(rl.limit),
+          'X-RateLimit-Remaining': '0',
+          'X-RateLimit-Reset': String(rl.resetEpochSec),
+        },
+      }
+    );
+  }
+
+  const reqHost = normalizeHostname(
+    url.searchParams.get('tenantHost') ||
+      request.headers.get('x-forwarded-host') ||
+      request.headers.get('host')
+  );
+  const resolvedTenant = reqHost ? await resolveTenantByHostname(reqHost, env) : null;
+
   const responsePayload: Record<string, unknown> = {
     apiVersion: 'v1',
     platform: 'WiyataxLMS',
-    school: 'Wiyatax Global Academy',
+    school: resolvedTenant?.tenantDomain?.institutionName || 'Wiyatax Global Academy',
     npsn: 'WX-8804210',
+    tenantHost: resolvedTenant?.tenantDomain?.hostname || reqHost || undefined,
+    tenantPreset: resolvedTenant?.tenantDomain?.presetId || undefined,
     authenticatedKey: apiKeyVerified,
     keyPrefix: apiKeyPrefix,
-    rateLimitPerMin,
+    rateLimitPerMin: rl.limit,
+    rateLimitRemaining: rl.remaining,
     generatedAt: new Date().toISOString(),
   };
 

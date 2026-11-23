@@ -1,16 +1,14 @@
-import firebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
+import type { WorkerEnv } from './_cfTypes.ts';
+import {
+  detectRuntimePlatform,
+  getFirebaseTargets,
+  getRuntimeEnv,
+  getSaaSRootDomains,
+} from './_runtime.ts';
 
-function getEnv(key: string): string {
-  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-  return proc?.env?.[key] || '';
-}
-
-export async function GET(): Promise<Response> {
-  const projectId = getEnv('FIREBASE_PROJECT_ID') || firebaseConfig.projectId || '';
-  const firestoreDatabaseId =
-    getEnv('FIREBASE_DATABASE_ID') ||
-    (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-    'ai-studio-wiyataxlms-815fceb1-127f-433d-8dc9-6edca734e57a';
+export async function GET(_request?: Request, env?: WorkerEnv): Promise<Response> {
+  const { projectId, databaseId } = getFirebaseTargets(env);
+  const platform = detectRuntimePlatform(env);
 
   return Response.json(
     {
@@ -18,12 +16,19 @@ export async function GET(): Promise<Response> {
       platformName: 'WiyataxLMS',
       school: 'Wiyatax Global Academy',
       npsn: 'WX-8804210',
-      deploymentModes: ['saas-multi-tenant', 'self-hosted'],
-      platform: getEnv('VERCEL') ? 'vercel' : 'web-runtime',
+      deploymentModes: ['saas-multi-tenant', 'self-hosted', 'demo'],
+      platform,
+      cloudflareBindings: {
+        assets: Boolean(env?.ASSETS),
+        kv: Boolean(env?.WIYATAX_KV),
+        r2: Boolean(env?.WIYATAX_R2),
+      },
+      saasRootDomains: getSaaSRootDomains(env),
       database: 'firebase-firestore',
       firebaseProjectConfigured: Boolean(projectId),
-      firestoreDatabaseConfigured: Boolean(firestoreDatabaseId),
-      mapsKeyConfigured: Boolean(getEnv('VITE_GOOGLE_MAPS_API_KEY')),
+      firestoreDatabaseConfigured: Boolean(databaseId),
+      geminiKeyConfigured: Boolean(getRuntimeEnv('GEMINI_API_KEY', env)),
+      mapsKeyConfigured: Boolean(getRuntimeEnv('VITE_GOOGLE_MAPS_API_KEY', env)),
       timestamp: new Date().toISOString(),
     },
     {

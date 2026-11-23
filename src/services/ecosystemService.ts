@@ -13,18 +13,21 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { ADMIN_EMAIL, db, handleFirestoreError, OperationType } from '../firebase.ts';
+import { ADMIN_EMAIL, auth, db, handleFirestoreError, OperationType } from '../firebase.ts';
 import type {
   AccessCode,
   ApiKeyRecord,
   AuditLog,
   BackupJob,
+  DomainRoutingType,
   MediaAsset,
   PortalPass,
   SchoolEvent,
   SiteStats,
   StudentReport,
   SupportTicket,
+  TenantDomainRecord,
+  TenantResolutionPayload,
   ThemeConfig,
   TicketMessage,
   TicketStatus,
@@ -431,6 +434,7 @@ function mapMediaAsset(id: string, data: Record<string, unknown>): MediaAsset {
     url: String(data.url || ''),
     cdnUrl: data.cdnUrl ? String(data.cdnUrl) : undefined,
     driveFileId: data.driveFileId ? String(data.driveFileId) : undefined,
+    r2ObjectKey: data.r2ObjectKey ? String(data.r2ObjectKey) : undefined,
     workspaceAccountEmail: data.workspaceAccountEmail
       ? String(data.workspaceAccountEmail)
       : undefined,
@@ -499,6 +503,7 @@ export async function saveMediaAssetRecord(
   };
   if (input.cdnUrl?.trim()) payload.cdnUrl = input.cdnUrl.trim().slice(0, 1500);
   if (input.driveFileId?.trim()) payload.driveFileId = input.driveFileId.trim().slice(0, 200);
+  if (input.r2ObjectKey?.trim()) payload.r2ObjectKey = input.r2ObjectKey.trim().slice(0, 240);
   if (input.workspaceAccountEmail?.trim()) {
     payload.workspaceAccountEmail = input.workspaceAccountEmail.trim().toLowerCase().slice(0, 160);
   }
@@ -1273,6 +1278,7 @@ export function subscribeBackupJobs(
             destination: data.destination as BackupJob['destination'],
             driveFileId: data.driveFileId ? String(data.driveFileId) : undefined,
             driveAccountEmail: data.driveAccountEmail ? String(data.driveAccountEmail) : undefined,
+            r2ObjectKey: data.r2ObjectKey ? String(data.r2ObjectKey) : undefined,
             fileName: String(data.fileName || ''),
             itemCount: Number(data.itemCount || 0),
             byteSize: Number(data.byteSize || 0),
@@ -1303,10 +1309,213 @@ export async function recordBackupJob(input: Omit<BackupJob, 'id' | 'createdAt'>
   if (input.driveAccountEmail?.trim()) {
     payload.driveAccountEmail = input.driveAccountEmail.trim().toLowerCase().slice(0, 160);
   }
+  if (input.r2ObjectKey?.trim()) payload.r2ObjectKey = input.r2ObjectKey.trim().slice(0, 240);
   await setDoc(doc(db, 'backup_jobs', docId), payload);
   return docId;
 }
 
 export async function deleteBackupJobRecord(jobId: string): Promise<void> {
   await deleteDoc(doc(db, 'backup_jobs', sanitizeId(jobId)));
+}
+
+// --- Multi-Tenant SaaS Subdomains & Custom School Domains ---
+
+export function sanitizeHostnameId(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]
+    .split(':')[0]
+    .replace(/[^a-z0-9.-]/g, '')
+    .replace(/^\.+|\.+$/g, '')
+    .slice(0, 190);
+}
+
+export function subscribeTenantDomains(
+  onData: (rows: TenantDomainRecord[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const path = 'tenant_domains';
+  return onSnapshot(
+    collection(db, path),
+    (snap) => {
+      const rows: TenantDomainRecord[] = snap.docs.map((d) => {
+        const data = d.data();
+        const presetRaw = String(data.presetId || 'k12');
+        const presetId: TenantDomainRecord['presetId'] =
+          presetRaw === 'university' || presetRaw === 'preschool' ? presetRaw : 'k12';
+        return {
+          id: d.id,
+          hostname: String(data.hostname || d.id),
+          domainType: (data.domainType === 'custom_domain'
+            ? 'custom_domain'
+            : 'system_subdomain') as DomainRoutingType,
+          rootDomain: data.rootDomain ? String(data.rootDomain) : undefined,
+          subdomainLabel: data.subdomainLabel ? String(data.subdomainLabel) : undefined,
+          tenantSlug: String(data.tenantSlug || 'default'),
+          presetId,
+          institutionName: String(data.institutionName || ''),
+          deployMode: data.deployMode === 'self_hosted' ? 'self_hosted' : 'saas',
+          verificationStatus: data.verificationStatus === 'active' ? 'active' : 'pending_dns',
+          verificationToken: String(data.verificationToken || ''),
+          ownerEmail: String(data.ownerEmail || ''),
+          createdAt: toDate(data.createdAt),
+          updatedAt: toDate(data.updatedAt),
+        };
+      });
+      rows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+      onData(rows);
+    },
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function saveTenantDomainRecord(input: {
+  hostname: string;
+  domainType: DomainRoutingType;
+  rootDomain?: string;
+  subdomainLabel?: string;
+  tenantSlug: string;
+  presetId: 'k12' | 'university' | 'preschool';
+  institutionName: string;
+  deployMode: 'saas' | 'self_hosted';
+  verificationStatus: 'pending_dns' | 'active';
+  verificationToken: string;
+  ownerEmail: string;
+}): Promise<string> {
+  const cleanHost = sanitizeHostnameId(input.hostname);
+  if (cleanHost.length < 4 || !cleanHost.includes('.')) {
+    throw new Error('Hostname harus berupa domain atau subdomain yang valid (contoh: sekolah.wiyataxlms.cloud).');
+  }
+  const path = `tenant_domains/${cleanHost}`;
+  const docRef = doc(db, 'tenant_domains', cleanHost);
+  const existing = await getDoc(docRef);
+  const cleanSlug =
+    input.tenantSlug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80) || 'campus';
+
+  const basePayload: Record<string, unknown> = {
+    hostname: cleanHost,
+    domainType: input.domainType,
+    tenantSlug: cleanSlug,
+    presetId: input.presetId,
+    institutionName: input.institutionName.trim().slice(0, 140),
+    deployMode: input.deployMode,
+    verificationStatus: input.verificationStatus,
+    verificationToken: input.verificationToken.trim().slice(0, 80),
+    ownerEmail: input.ownerEmail.trim().toLowerCase().slice(0, 160),
+    updatedAt: serverTimestamp(),
+  };
+  if (input.rootDomain?.trim()) basePayload.rootDomain = input.rootDomain.trim().toLowerCase().slice(0, 120);
+  if (input.subdomainLabel?.trim()) basePayload.subdomainLabel = input.subdomainLabel.trim().toLowerCase().slice(0, 64);
+
+  try {
+    if (!existing.exists()) {
+      basePayload.createdAt = serverTimestamp();
+      await setDoc(docRef, basePayload);
+    } else {
+      await updateDoc(docRef, {
+        domainType: basePayload.domainType,
+        rootDomain: basePayload.rootDomain || '',
+        subdomainLabel: basePayload.subdomainLabel || '',
+        tenantSlug: basePayload.tenantSlug,
+        presetId: basePayload.presetId,
+        institutionName: basePayload.institutionName,
+        deployMode: basePayload.deployMode,
+        verificationStatus: basePayload.verificationStatus,
+        verificationToken: basePayload.verificationToken,
+        ownerEmail: basePayload.ownerEmail,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return cleanHost;
+  } catch (error) {
+    handleFirestoreError(error, existing.exists() ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteTenantDomainRecord(hostname: string): Promise<void> {
+  const cleanHost = sanitizeHostnameId(hostname);
+  try {
+    await deleteDoc(doc(db, 'tenant_domains', cleanHost));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `tenant_domains/${cleanHost}`);
+  }
+}
+
+export async function fetchTenantResolution(hostOverride?: string): Promise<TenantResolutionPayload | null> {
+  try {
+    const queryStr = hostOverride ? `?host=${encodeURIComponent(hostOverride)}` : '';
+    const res = await fetch(`/api/tenant-resolve${queryStr}`);
+    if (!res.ok) return null;
+    return (await res.json()) as TenantResolutionPayload;
+  } catch {
+    return null;
+  }
+}
+
+export async function purgeTenantEdgeCache(hostname: string): Promise<{ ok: boolean; kvPurged?: boolean }> {
+  const token = await auth.currentUser?.getIdToken().catch(() => null);
+  if (!token) throw new Error('Autentikasi admin diperlukan.');
+  const res = await fetch('/api/tenant-resolve', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ action: 'purge_cache', hostname }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; kvPurged?: boolean; error?: string };
+  if (!res.ok) {
+    throw new Error(payload.error || `Gagal membersihkan cache KV (${res.status}).`);
+  }
+  return { ok: true, kvPurged: Boolean(payload.kvPurged) };
+}
+
+export async function checkCustomDomainDns(
+  hostname: string,
+  expectedToken: string
+): Promise<{
+  cnameRecords: string[];
+  txtRecords: string[];
+  cnameMatched: boolean;
+  txtMatched: boolean;
+  verified: boolean;
+}> {
+  const token = await auth.currentUser?.getIdToken().catch(() => null);
+  if (!token) throw new Error('Autentikasi admin diperlukan.');
+  const res = await fetch('/api/tenant-resolve', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ action: 'check_dns', hostname, expectedToken }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    cnameRecords?: string[];
+    txtRecords?: string[];
+    cnameMatched?: boolean;
+    txtMatched?: boolean;
+    verified?: boolean;
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(payload.error || `Gagal memeriksa DNS DoH (${res.status}).`);
+  }
+  return {
+    cnameRecords: payload.cnameRecords || [],
+    txtRecords: payload.txtRecords || [],
+    cnameMatched: Boolean(payload.cnameMatched),
+    txtMatched: Boolean(payload.txtMatched),
+    verified: Boolean(payload.verified),
+  };
 }

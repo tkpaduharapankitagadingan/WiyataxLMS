@@ -6,6 +6,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore_%26_Auth-DD2C00?logo=firebase&logoColor=white)](https://firebase.google.com/)
 [![Gemini AI](https://img.shields.io/badge/Gemini_AI-3.1_Flash_Lite-4285F4?logo=google&logoColor=white)](https://ai.google.dev/)
+[![Cloudflare Workers](https://img.shields.io/badge/Deploy-Cloudflare_Workers-F38020?logo=cloudflare&logoColor=white)](./DEPLOY_CLOUDFLARE.md)
 [![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)](https://vercel.com/)
 
 **WiyataxLMS** is a production-ready, white-label Academic Portal & Learning Management System template built for both **Self-Hosted single-campus deployments** and **Multi-Tenant SaaS Cloud operations (SIAKADCloud-style)**. Designed cleanly for K-12 academies, universities, and early learning centers, it bundles bilingual (`ID / EN`) switching, live multi-skin theme presets, online admissions, student & guardian portals, guardrailed AI FAQ assistance, a 5-role RBAC Admin CMS, and Open REST APIs (`/docs`).
@@ -17,8 +18,9 @@
 | Document | Audience | Overview |
 | :--- | :--- | :--- |
 | [`PANDUAN_DEVELOPER_PEMULA.md`](./PANDUAN_DEVELOPER_PEMULA.md) | **Getting Started / Buyers** | Local installation, project layout, adding pages/tenants, and pre-push verification checks. |
-| [`DOCS_API.md`](./DOCS_API.md) | **External Developers & Partners** | Full reference for Public REST API v1, `X-API-Key`, Webhooks, CDN Gateway, Sitemap XML, & `/api/gemini/chat`. |
-| [`DEPLOY_VERCEL.md`](./DEPLOY_VERCEL.md) | **DevOps / Maintainers** | Vercel deployment, `GEMINI_API_KEY` & Maps setup, custom domains, Firebase Authorized Domains, & Cron Jobs. |
+| [`DOCS_API.md`](./DOCS_API.md) | **External Developers & Partners** | Full reference for Public REST API v1, `X-API-Key`, `/api/tenant-resolve`, `/api/r2-storage`, Webhooks, CDN Gateway, & `/api/gemini/chat`. |
+| [`DEPLOY_CLOUDFLARE.md`](./DEPLOY_CLOUDFLARE.md) | **Cloudflare DevOps / SaaS** | Cloudflare Workers (`wrangler.jsonc`), native R2 storage, KV rate limits & tenant cache, Cron Triggers, and Multi-Root SaaS + CNAME domains. |
+| [`DEPLOY_VERCEL.md`](./DEPLOY_VERCEL.md) | **Vercel DevOps / Maintainers** | Vercel deployment, `GEMINI_API_KEY` & Maps setup, custom domains, Firebase Authorized Domains, & Cron Jobs. |
 | [`KEAMANAN_DAN_TROUBLESHOOTING.md`](./KEAMANAN_DAN_TROUBLESHOOTING.md) | **All Teams** | 5-tier RBAC security architecture, AI guardrails, CDN allowlists, and troubleshooting guide. |
 | [`security_spec.md`](./security_spec.md) | **Security Auditors** | Firestore Rules security invariants and blocked exploit scenarios. |
 
@@ -56,33 +58,38 @@
 
 ```text
 .
-├── api/                         # Serverless API Endpoints (Vercel + Vite Dev Middleware)
+├── api/                         # Edge/Serverless API Handlers (Cloudflare Workers + Vercel + Vite Dev)
+│   ├── _cfTypes.ts & _runtime.ts# WorkerEnv, WebCrypto RS256 Firebase JWT verifier, & KV rate limiter
 │   ├── gemini/chat.ts           # POST /api/gemini/chat — Bilingual Guardrailed AI Assistant
-│   ├── public-v1.ts             # GET  /api/public-v1 — Open REST API (optional X-API-Key)
+│   ├── public-v1.ts             # GET  /api/public-v1 — Open REST API (optional X-API-Key + KV limit)
+│   ├── tenant-resolve.ts        # GET/POST /api/tenant-resolve — Multi-root SaaS & DoH DNS check
+│   ├── r2-storage.ts            # GET/POST/DELETE /api/r2-storage — Native Cloudflare R2 binding
 │   ├── school-feed.ts           # GET  /api/school-feed — Cached summary + latest posts
-│   ├── cdn-gateway.ts           # GET  /api/cdn-gateway — Allowlisted media CDN proxy
-│   ├── health.ts                # GET  /api/health — Runtime & database health status
+│   ├── cdn-gateway.ts           # GET  /api/cdn-gateway — Allowlisted media CDN & R2 proxy
+│   ├── health.ts                # GET  /api/health — Runtime, R2/KV & database health status
 │   ├── uptime.ts                # GET  /api/uptime — Live API & Firestore latency probes
-│   ├── cron-backup.ts           # Scheduled JSON snapshot endpoint
+│   ├── cron-backup.ts           # Scheduled JSON snapshot endpoint (Cron -> R2 + KV)
 │   ├── sitemap.ts               # GET  /sitemap.xml — Dynamic XML Sitemap (+ /docs)
 │   └── tsconfig.json            # Serverless TypeScript config
+├── worker.ts                    # Cloudflare Workers unified fetch() + scheduled() Cron entrypoint
+├── wrangler.jsonc               # Wrangler SPA Assets, R2, KV, Cron & SAAS_ROOT_DOMAINS config
 ├── public/                      # Static root assets (wiyatax-logo.svg, PWA icons, robots.txt)
 ├── src/
-│   ├── contexts/DemoContext.tsx # Bilingual ID/EN, SaaS/Self-Hosted, Tenant & Theme preset state
+│   ├── contexts/DemoContext.tsx # Bilingual ID/EN, SaaS/Self-Hosted, Worker tenant & preset state
 │   ├── components/
-│   │   ├── admin/               # Appearance, RBAC, Media/CDN/Backup, Reports, DevOps panels
+│   │   ├── admin/               # Appearance, RBAC, Media/R2/Backup, Multi-Domain, Reports, DevOps
 │   │   ├── views/               # Home, Profile, NewsBlog, Calendar, Help, Admissions, Portal, Docs, Admin
 │   │   ├── DemoCommandBar.tsx   # Multi-tenant, deployment mode, theme & language switcher bar
 │   │   ├── SchoolAiAssistant.tsx# Guardrailed AI chat widget (Floating, /bantuan, /docs)
 │   │   └── LiveFaqWidget.tsx    # Floating FAQ, AI chat, Support Ticket & tracking widget
 │   ├── data/seedData.ts         # Default white-label seed records & curated visual assets
-│   ├── services/                # Firestore & ecosystem service layer
+│   ├── services/                # Firestore, R2, DoH DNS, & ecosystem service layer
 │   ├── utils/                   # Dynamic SEO JSON-LD, Theme Engine CSS/XML, WP WXR parser
-│   ├── App.tsx                  # SPA Router, 5-role Auth listener, & Analytics
+│   ├── App.tsx                  # SPA Router, 5-role Auth listener, & conditional Analytics
 │   └── firebase.ts              # Firebase SDK & Google Auth setup
 ├── firestore.rules              # RBAC Firestore security rules
 ├── vite.config.ts               # Vite 8, PWA Workbox, & local /api/* dev middleware
-└── vercel.json                  # SPA rewrites, security headers, & Cron schedules
+└── vercel.json                  # Optional Vercel SPA rewrites, security headers, & Cron schedules
 ```
 
 ---
@@ -96,8 +103,12 @@ npm install
 # 2. Copy environment template (add GEMINI_API_KEY in local .env if testing AI chat)
 cp .env.example .env
 
-# 3. Start development server on port 3000 (serves React SPA + /api/* endpoints)
+# 3. Start local Vite development server on port 3000 (serves React SPA + /api/* endpoints)
 npm run dev
+
+# 4. Or preview / deploy directly with Cloudflare Workers (Wrangler + Assets + KV/R2/Cron)
+npm run cf:dev
+npm run cf:deploy
 ```
 
 Open **`http://localhost:3000`** in your browser (Developer API Docs are at `http://localhost:3000/docs`).

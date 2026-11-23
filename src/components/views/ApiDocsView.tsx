@@ -142,8 +142,8 @@ export function ApiDocsView({ settings, onNavigate }: ApiDocsViewProps) {
         method: 'GET',
         path: '/api/cdn-gateway',
         summary: t(
-          'Proxy & resolver aset media/dokumen terverifikasi (Google Drive, Firebase Storage, Cloudinary, S3/R2) dengan kebijakan HTTP cache jangka panjang.',
-          'Verified media & document proxy resolver (Google Drive, Firebase Storage, Cloudinary, S3/R2) with long-lived HTTP cache headers.'
+          'Proxy & resolver aset media/dokumen terverifikasi (Cloudflare R2 native, Google Drive, Firebase Storage, Cloudinary, S3) dengan kebijakan HTTP cache jangka panjang.',
+          'Verified media & document proxy resolver (native Cloudflare R2, Google Drive, Firebase Storage, Cloudinary, S3) with long-lived HTTP cache headers.'
         ),
         auth: t(
           'Publik (Terbatas pada host penyimpanan whitelist resmi)',
@@ -151,6 +151,14 @@ export function ApiDocsView({ settings, onNavigate }: ApiDocsViewProps) {
         ),
         rateLimit: 'Edge cache 24h (max-age=86400)',
         params: [
+          {
+            name: 'r2Key',
+            location: 'query',
+            description: t(
+              'Kunci objek R2 (prefiks media/...) untuk disajikan langsung dari binding Cloudflare R2.',
+              'R2 object key (media/... prefix) streamed directly from the Cloudflare R2 Worker binding.'
+            ),
+          },
           {
             name: 'driveId',
             location: 'query',
@@ -179,8 +187,70 @@ export function ApiDocsView({ settings, onNavigate }: ApiDocsViewProps) {
         sampleResponse: `{
   "gateway": "WiyataxLMS CDN Gateway",
   "status": "active",
-  "allowedProviders": ["firebase", "cloudinary", "s3", "google_drive"],
-  "usage": "/api/cdn-gateway?driveId=<DRIVE_FILE_ID> or /api/cdn-gateway?url=<HTTPS_ASSET_URL>"
+  "allowedProviders": ["r2", "firebase", "cloudinary", "s3", "google_drive"],
+  "usage": "/api/cdn-gateway?r2Key=media/k12/general/file.pdf or /api/cdn-gateway?driveId=<ID>"
+}`,
+      },
+      {
+        id: 'tenant-resolve',
+        method: 'GET',
+        path: '/api/tenant-resolve',
+        summary: t(
+          'Resolusi hostname multi-tenant SaaS & custom domain lewat cache Cloudflare KV (WIYATAX_KV) + Firestore, termasuk daftar root domain bawaan.',
+          'Multi-tenant SaaS & custom domain resolver via Cloudflare KV cache (WIYATAX_KV) + Firestore, returning built-in root domains.'
+        ),
+        auth: t('Publik (GET) · Admin Bearer Token (POST purge_cache / check_dns)', 'Public (GET) · Admin Bearer Token (POST purge_cache / check_dns)'),
+        rateLimit: 'KV Edge Cache (TTL 300s)',
+        params: [
+          {
+            name: 'host',
+            location: 'query (optional)',
+            description: t(
+              'Hostname yang ingin diuji resolusinya (default membaca header Host permintaan).',
+              'Optional hostname override to test tenant resolution (defaults to request Host header).'
+            ),
+          },
+        ],
+        sampleResponse: `{
+  "platform": "WiyataxLMS",
+  "platformRootDomains": ["wiyataxlms.cloud", "wiyatax.edu.id", "siakad-cloud.app"],
+  "saasTargetCname": "edge.wiyataxlms.cloud",
+  "hostname": "demo.wiyataxlms.cloud",
+  "resolutionSource": "kv_cache",
+  "isDemoHost": true,
+  "kvCacheEnabled": true,
+  "tenantDomain": null
+}`,
+      },
+      {
+        id: 'r2-storage',
+        method: 'GET',
+        path: '/api/r2-storage',
+        summary: t(
+          'Endpoint native Cloudflare R2 (WIYATAX_R2) untuk streaming objek media, listing folder, unggah multipart/backup ZIP (POST), dan hapus objek (DELETE).',
+          'Native Cloudflare R2 (WIYATAX_R2) endpoint for media streaming, listing, multipart/backup ZIP uploads (POST), and object deletion (DELETE).'
+        ),
+        auth: t(
+          'Media publik dapat diakses via ?key=media/...; listing/upload/delete/backups wajib Firebase Bearer Token staf/admin.',
+          'Public media streams via ?key=media/...; listing, uploads, backups, and deletes require a verified Firebase Bearer token.'
+        ),
+        rateLimit: 'Edge Worker Direct Binding (25 MB limit)',
+        params: [
+          {
+            name: 'key',
+            location: 'query',
+            description: t(
+              'Kunci objek R2 (misal media/k12/general/panduan.pdf atau backups/...).',
+              'R2 object key (e.g., media/k12/general/handbook.pdf or backups/...).'
+            ),
+          },
+        ],
+        sampleResponse: `{
+  "ok": true,
+  "key": "media/k12/dokumen-resmi/1795000-handbook.pdf",
+  "sizeBytes": 184320,
+  "url": "/api/cdn-gateway?r2Key=media%2Fk12%2Fdokumen-resmi%2F1795000-handbook.pdf",
+  "cdnUrl": "/api/cdn-gateway?r2Key=media%2Fk12%2Fdokumen-resmi%2F1795000-handbook.pdf"
 }`,
       },
       {
@@ -542,8 +612,8 @@ print(data["school"], len(data.get("events", [])))`,
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                 {t(
-                  'Repositori ini menyertakan panduan lengkap: PANDUAN_DEVELOPER_PEMULA.md, DOCS_API.md, KEAMANAN_DAN_TROUBLESHOOTING.md, dan DEPLOY_VERCEL.md untuk setup Firebase, Google Maps, dan custom domain.',
-                  'This package includes PANDUAN_DEVELOPER_PEMULA.md, DOCS_API.md, KEAMANAN_DAN_TROUBLESHOOTING.md, and DEPLOY_VERCEL.md covering local setup, Firebase rules, Vercel serverless deployment, and custom domains.'
+                  'Repositori ini menyertakan panduan lengkap: PANDUAN_DEVELOPER_PEMULA.md, DOCS_API.md, DEPLOY_CLOUDFLARE.md (Workers, R2, KV, Cron & Multi-Domain SaaS), DEPLOY_VERCEL.md, dan KEAMANAN_DAN_TROUBLESHOOTING.md.',
+                  'This package includes PANDUAN_DEVELOPER_PEMULA.md, DOCS_API.md, DEPLOY_CLOUDFLARE.md (Workers, R2, KV, Cron Triggers & Multi-Root SaaS), DEPLOY_VERCEL.md, and KEAMANAN_DAN_TROUBLESHOOTING.md.'
                 )}
               </p>
             </div>
@@ -683,6 +753,7 @@ print(data["school"], len(data.get("events", [])))`,
               >
                 <option value="/api/public-v1">GET /api/public-v1</option>
                 <option value="/api/school-feed">GET /api/school-feed</option>
+                <option value="/api/tenant-resolve">GET /api/tenant-resolve</option>
                 <option value="/api/health">GET /api/health</option>
                 <option value="/api/uptime">GET /api/uptime</option>
                 <option value="/api/cdn-gateway">GET /api/cdn-gateway</option>

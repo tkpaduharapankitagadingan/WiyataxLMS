@@ -625,10 +625,11 @@
         "fileName": { "type": "string", "minLength": 1, "maxLength": 220 },
         "mimeType": { "type": "string", "minLength": 3, "maxLength": 120 },
         "sizeBytes": { "type": "number" },
-        "provider": { "type": "string", "enum": ["firebase", "cloudinary", "s3", "google_drive", "external"] },
+        "provider": { "type": "string", "enum": ["firebase", "cloudinary", "s3", "r2", "google_drive", "external"] },
         "url": { "type": "string", "minLength": 5, "maxLength": 1500 },
         "cdnUrl": { "type": "string", "maxLength": 1500 },
         "driveFileId": { "type": "string", "maxLength": 200 },
+        "r2ObjectKey": { "type": "string", "maxLength": 240 },
         "workspaceAccountEmail": { "type": "string", "maxLength": 160 },
         "category": { "type": "string", "minLength": 2, "maxLength": 60 },
         "isPublicDownload": { "type": "boolean" },
@@ -850,13 +851,14 @@
     },
     "BackupJob": {
       "title": "BackupJob",
-      "description": "Manual or scheduled Google Drive / JSON backup execution log.",
+      "description": "Manual or scheduled Google Drive, Cloudflare R2, or JSON backup execution log.",
       "type": "object",
       "properties": {
         "mode": { "type": "string", "enum": ["full", "partial", "incremental", "text_code", "media"] },
-        "destination": { "type": "string", "enum": ["google_drive", "json_download"] },
+        "destination": { "type": "string", "enum": ["google_drive", "cloudflare_r2", "json_download"] },
         "driveFileId": { "type": "string", "maxLength": 200 },
         "driveAccountEmail": { "type": "string", "maxLength": 160 },
+        "r2ObjectKey": { "type": "string", "maxLength": 240 },
         "fileName": { "type": "string", "minLength": 3, "maxLength": 220 },
         "itemCount": { "type": "number" },
         "byteSize": { "type": "number" },
@@ -865,6 +867,39 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["mode", "destination", "fileName", "itemCount", "byteSize", "status", "triggeredBy", "createdAt"]
+    },
+    "TenantDomain": {
+      "title": "TenantDomain",
+      "description": "SaaS multi-tenant subdomain or custom school domain mapping resolved at edge.",
+      "type": "object",
+      "properties": {
+        "hostname": { "type": "string", "minLength": 4, "maxLength": 190 },
+        "domainType": { "type": "string", "enum": ["system_subdomain", "custom_domain"] },
+        "rootDomain": { "type": "string", "maxLength": 120 },
+        "subdomainLabel": { "type": "string", "maxLength": 64 },
+        "tenantSlug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "presetId": { "type": "string", "enum": ["k12", "university", "preschool"] },
+        "institutionName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "deployMode": { "type": "string", "enum": ["saas", "self_hosted"] },
+        "verificationStatus": { "type": "string", "enum": ["pending_dns", "active"] },
+        "verificationToken": { "type": "string", "minLength": 8, "maxLength": 80 },
+        "ownerEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostname",
+        "domainType",
+        "tenantSlug",
+        "presetId",
+        "institutionName",
+        "deployMode",
+        "verificationStatus",
+        "verificationToken",
+        "ownerEmail",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -954,7 +989,11 @@
     },
     "/backup_jobs/{jobId}": {
       "schema": { "$ref": "#/entities/BackupJob" },
-      "description": "Google Drive and JSON backup execution logs."
+      "description": "Google Drive, Cloudflare R2, and JSON backup execution logs."
+    },
+    "/tenant_domains/{hostname}": {
+      "schema": { "$ref": "#/entities/TenantDomain" },
+      "description": "Multi-tenant SaaS subdomain and custom domain bindings keyed by lowercase FQDN."
     }
   }
 }

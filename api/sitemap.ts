@@ -1,4 +1,5 @@
-import firebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
+import type { WorkerEnv } from './_cfTypes.ts';
+import { getFirebaseTargets, resolveRequestOrigin } from './_runtime.ts';
 
 interface FirestoreDocRow {
   document?: {
@@ -27,26 +28,9 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function resolveOrigin(request: Request): string {
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  const host = forwardedHost || request.headers.get('host');
-  const proto = request.headers.get('x-forwarded-proto') || 'https';
-  if (host) {
-    return `${proto}://${host.split(',')[0].trim()}`;
-  }
-  try {
-    return new URL(request.url).origin;
-  } catch {
-    return 'https://demo.wiyataxlms.dev';
-  }
-}
-
-export async function GET(request: Request): Promise<Response> {
-  const origin = resolveOrigin(request);
-  const projectId = firebaseConfig.projectId || '';
-  const databaseId =
-    (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-    'ai-studio-wiyataxlms-815fceb1-127f-433d-8dc9-6edca734e57a';
+export async function GET(request: Request, env?: WorkerEnv): Promise<Response> {
+  const origin = resolveRequestOrigin(request);
+  const { projectId, firestoreBaseUrl } = getFirebaseTargets(env);
 
   const staticRoutes = [
     { path: '/', priority: '1.0', changefreq: 'weekly' },
@@ -62,9 +46,7 @@ export async function GET(request: Request): Promise<Response> {
 
   if (projectId) {
     try {
-      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-        projectId
-      )}/databases/${encodeURIComponent(databaseId)}/documents:runQuery`;
+      const url = `${firestoreBaseUrl}:runQuery`;
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

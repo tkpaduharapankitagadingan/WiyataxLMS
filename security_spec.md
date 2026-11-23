@@ -28,3 +28,5 @@
 10. **ID Poisoning**: Attacker attempts `get` or `create` with a 400-character document ID containing `/` or spaces (`id.size() > 128`).
 11. **Oversized Content DoW Attack**: Authenticated `teacher` tries to write a `post.content` exceeding `45000` characters or `theme_configs.customCss` exceeding `20000` chars.
 12. **Visitor Counter Jump**: Public visitor tries to update `site_stats/global` jumping `totalVisits` from `10` to `99999` (`> existing + 1`).
+13. **Domain Hijack / List Enumeration**: Unauthenticated or non-admin user tries to `list` `tenant_domains` or `create`/`update` a `tenant_domains/{hostname}` binding without verified `isAdmin()` privileges.
+

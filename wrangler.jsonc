@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wiyataxlms",
+  "main": "worker.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/sitemap.xml",
+      "/r2/*"
+    ]
+  },
+  "vars": {
+    "SAAS_ROOT_DOMAINS": "wiyataxlms.cloud,wiyatax.edu.id,siakad-cloud.app"
+  },
+  // Create KV namespace with: npx wrangler kv namespace create WIYATAX_KV
+  // Then replace the placeholder IDs below before production deploy.
+  "kv_namespaces": [
+    {
+      "binding": "WIYATAX_KV",
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ],
+  // Create R2 bucket with: npx wrangler r2 bucket create wiyataxlms-storage
+  "r2_buckets": [
+    {
+      "binding": "WIYATAX_R2",
+      "bucket_name": "wiyataxlms-storage"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "0 2 * * *"
+    ]
+  }
+}

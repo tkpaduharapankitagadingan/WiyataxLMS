@@ -19,6 +19,14 @@ service cloud.firestore {
         && id.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
     }
 
+    function isValidHostnameDocId(id) {
+      return id is string
+        && id.size() >= 4
+        && id.size() <= 190
+        && id.matches('^[a-z0-9][a-z0-9.-]*[a-z0-9]$')
+        && !id.matches('.*\\.\\..*');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -309,7 +317,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title', 'fileName', 'mimeType', 'sizeBytes', 'provider', 'url', 'cdnUrl',
-          'driveFileId', 'workspaceAccountEmail', 'category', 'isPublicDownload', 'uploadedBy', 'createdAt'
+          'driveFileId', 'r2ObjectKey', 'workspaceAccountEmail', 'category', 'isPublicDownload', 'uploadedBy', 'createdAt'
         ])
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
         && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 220
@@ -319,12 +327,14 @@ service cloud.firestore {
           data.provider == 'firebase' ||
           data.provider == 'cloudinary' ||
           data.provider == 's3' ||
+          data.provider == 'r2' ||
           data.provider == 'google_drive' ||
           data.provider == 'external'
         )
         && data.url is string && data.url.size() >= 5 && data.url.size() <= 1500
         && (!('cdnUrl' in data) || (data.cdnUrl is string && data.cdnUrl.size() <= 1500))
         && (!('driveFileId' in data) || (data.driveFileId is string && data.driveFileId.size() <= 200))
+        && (!('r2ObjectKey' in data) || (data.r2ObjectKey is string && data.r2ObjectKey.size() <= 240))
         && (!('workspaceAccountEmail' in data) || (data.workspaceAccountEmail is string && data.workspaceAccountEmail.size() <= 160))
         && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
         && data.isPublicDownload is bool
@@ -527,7 +537,7 @@ service cloud.firestore {
           'mode', 'destination', 'fileName', 'itemCount', 'byteSize', 'status', 'triggeredBy', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'mode', 'destination', 'driveFileId', 'driveAccountEmail',
+          'mode', 'destination', 'driveFileId', 'driveAccountEmail', 'r2ObjectKey',
           'fileName', 'itemCount', 'byteSize', 'status', 'triggeredBy', 'createdAt'
         ])
         && (
@@ -537,15 +547,45 @@ service cloud.firestore {
           data.mode == 'text_code' ||
           data.mode == 'media'
         )
-        && (data.destination == 'google_drive' || data.destination == 'json_download')
+        && (
+          data.destination == 'google_drive' ||
+          data.destination == 'cloudflare_r2' ||
+          data.destination == 'json_download'
+        )
         && (!('driveFileId' in data) || (data.driveFileId is string && data.driveFileId.size() <= 200))
         && (!('driveAccountEmail' in data) || (data.driveAccountEmail is string && data.driveAccountEmail.size() <= 160))
+        && (!('r2ObjectKey' in data) || (data.r2ObjectKey is string && data.r2ObjectKey.size() <= 240))
         && data.fileName is string && data.fileName.size() >= 3 && data.fileName.size() <= 220
         && data.itemCount is number && data.itemCount >= 0
         && data.byteSize is number && data.byteSize >= 0
         && (data.status == 'completed' || data.status == 'failed' || data.status == 'scheduled')
         && data.triggeredBy is string && data.triggeredBy.size() >= 5 && data.triggeredBy.size() <= 160
         && data.createdAt is timestamp;
+    }
+
+    function isValidTenantDomain(data) {
+      return data.keys().hasAll([
+          'hostname', 'domainType', 'tenantSlug', 'presetId', 'institutionName',
+          'deployMode', 'verificationStatus', 'verificationToken', 'ownerEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'hostname', 'domainType', 'rootDomain', 'subdomainLabel', 'tenantSlug', 'presetId',
+          'institutionName', 'deployMode', 'verificationStatus', 'verificationToken', 'ownerEmail',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidHostnameDocId(data.hostname)
+        && (data.domainType == 'system_subdomain' || data.domainType == 'custom_domain')
+        && (!('rootDomain' in data) || (data.rootDomain is string && data.rootDomain.size() <= 120))
+        && (!('subdomainLabel' in data) || (data.subdomainLabel is string && data.subdomainLabel.size() <= 64))
+        && data.tenantSlug is string && data.tenantSlug.size() >= 2 && data.tenantSlug.size() <= 80 && data.tenantSlug.matches('^[a-z0-9\\-]+$')
+        && (data.presetId == 'k12' || data.presetId == 'university' || data.presetId == 'preschool')
+        && data.institutionName is string && data.institutionName.size() >= 2 && data.institutionName.size() <= 140
+        && (data.deployMode == 'saas' || data.deployMode == 'self_hosted')
+        && (data.verificationStatus == 'pending_dns' || data.verificationStatus == 'active')
+        && data.verificationToken is string && data.verificationToken.size() >= 8 && data.verificationToken.size() <= 80
+        && data.ownerEmail is string && data.ownerEmail.size() >= 5 && data.ownerEmail.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     // --- Collection Rules ---
@@ -945,7 +985,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Google Drive & JSON Backup Jobs
+    // Google Drive, Cloudflare R2 & JSON Backup Jobs
     match /backup_jobs/{jobId} {
       allow get, list: if isAdmin();
       allow create: if isValidId(jobId)
@@ -957,6 +997,29 @@ service cloud.firestore {
         && isValidBackupJob(incoming())
         && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(jobId) && isAdmin();
+    }
+
+    // Multi-Tenant SaaS Subdomains & Custom School Domains
+    match /tenant_domains/{hostname} {
+      allow get: if isValidHostnameDocId(hostname) && (isAdmin() || (resource != null && resource.data.verificationStatus == 'active'));
+      allow list: if isAdmin();
+      allow create: if isValidHostnameDocId(hostname)
+        && isAdmin()
+        && isValidTenantDomain(incoming())
+        && incoming().hostname == hostname
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidHostnameDocId(hostname)
+        && isAdmin()
+        && isValidTenantDomain(incoming())
+        && incoming().hostname == existing().hostname
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'domainType', 'rootDomain', 'subdomainLabel', 'tenantSlug', 'presetId',
+          'institutionName', 'deployMode', 'verificationStatus', 'verificationToken', 'ownerEmail', 'updatedAt'
+        ]);
+      allow delete: if isValidHostnameDocId(hostname) && isAdmin();
     }
   }
 }

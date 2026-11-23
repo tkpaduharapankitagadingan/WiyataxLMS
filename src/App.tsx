@@ -56,6 +56,8 @@ function AppShell() {
     tenant,
     activePreset,
     hasCustomPresetOverride,
+    resolvedTenantDomain,
+    isDemoHost,
   } = useDemo();
 
   const [initialRoute] = useState(() => parseRouteFromLocation(window.location.pathname));
@@ -131,8 +133,13 @@ function AppShell() {
     };
   }, [authReady]);
 
-  // Multi-tenant white-label resolution: live Firestore on K-12 primary if present, otherwise active demo tenant blueprint
-  const effectiveSettings = tenantId === 'k12' && dbSettings ? dbSettings : tenant.settings;
+  // Multi-tenant white-label resolution: live Firestore on primary/bound host if present, otherwise active tenant blueprint
+  const baseTenantSettings =
+    tenantId === 'k12' && dbSettings ? dbSettings : tenant.settings;
+  const effectiveSettings =
+    resolvedTenantDomain && !isDemoHost && !dbSettings
+      ? { ...baseTenantSettings, schoolName: resolvedTenantDomain.institutionName }
+      : baseTenantSettings;
   const baseTheme = dbTheme || DEFAULT_THEME_CONFIG;
   const effectiveTheme: ThemeConfig = {
     ...baseTheme,
@@ -356,22 +363,26 @@ function AppShell() {
         onNavigateDocs={() => handleNavigate('docs')}
       />
       <OfflineIndicator />
-      <Analytics
-        route={
-          currentView === 'news' && selectedPost
-            ? '/berita/[slug]'
-            : getRoutePath(currentView, null)
-        }
-        path={getRoutePath(currentView, selectedPost)}
-        debug={false}
-        beforeSend={(event) =>
-          event.url.includes('/admin') ||
-          event.url.includes('/wp-admin') ||
-          event.url.includes('/portal')
-            ? null
-            : event
-        }
-      />
+      {typeof window !== 'undefined' &&
+        (window.location.hostname.endsWith('.vercel.app') ||
+          import.meta.env.VITE_ENABLE_VERCEL_ANALYTICS === 'true') && (
+          <Analytics
+            route={
+              currentView === 'news' && selectedPost
+                ? '/berita/[slug]'
+                : getRoutePath(currentView, null)
+            }
+            path={getRoutePath(currentView, selectedPost)}
+            debug={false}
+            beforeSend={(event) =>
+              event.url.includes('/admin') ||
+              event.url.includes('/wp-admin') ||
+              event.url.includes('/portal')
+                ? null
+                : event
+            }
+          />
+        )}
     </div>
   );
 }

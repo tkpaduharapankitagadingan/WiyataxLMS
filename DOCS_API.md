@@ -79,31 +79,43 @@ Cached institutional feed (`s-maxage=60`) returning institution profile metadata
 
 ### C. `GET /api/cdn-gateway`
 
-Edge-cached media proxy with SSRF protection. Only trusted CDN providers are allowlisted:
+Edge-cached media proxy with SSRF protection. Only trusted CDN providers and native R2 keys are allowlisted:
+- Native **Cloudflare R2** binding (`?r2Key=media/...`) & `*.r2.dev` / `*.r2.cloudflarestorage.com`
 - `firebasestorage.googleapis.com` & `storage.googleapis.com`
 - `drive.google.com` & `lh3.googleusercontent.com`
 - `res.cloudinary.com`
-- `wiyataxlms.dev` & `wiyataxlms.cloud`
-- `*.amazonaws.com` & `*.r2.cloudflarestorage.com`
+- `wiyataxlms.dev`, `wiyataxlms.cloud`, `wiyatax.edu.id`, & `siakad-cloud.app`
+- `*.amazonaws.com`
 
 **Examples:**
 ```text
+GET /api/cdn-gateway?r2Key=media/k12/dokumen-resmi/handbook.pdf
 GET /api/cdn-gateway?driveId=1AbCdEfGhIjKlMnOpQrStUvWxYz
 GET /api/cdn-gateway?url=https%3A%2F%2Ffirebasestorage.googleapis.com%2F...&info=1
 ```
 
 ---
 
-### D. `GET /api/health` & `GET /api/uptime`
+### D. `GET | POST /api/tenant-resolve` (Multi-Tenant Domain & KV Resolver)
 
-- `/api/health`: Returns runtime platform (`vercel` or `web-runtime`), Firebase/Firestore readiness, and Maps availability.
-- `/api/uptime`: Executes parallel live probes against internal endpoints and Firestore REST, returning `overallStatus` (`up` | `degraded`) and `latencyMs` per probe.
+- `GET /api/tenant-resolve`: Resolves the active `hostname` against Cloudflare KV (`WIYATAX_KV`) → Firestore `tenant_domains/{hostname}` and returns configured `platformRootDomains`, `saasTargetCname`, and `isDemoHost`.
+- `POST /api/tenant-resolve` *(Admin Firebase Bearer token)*: Supports `{ "action": "purge_cache", "hostname": "..." }` (invalidates KV edge cache) and `{ "action": "check_dns", "hostname": "...", "expectedToken": "..." }` (verifies `CNAME` and `_wiyatax-verify` `TXT` via Cloudflare DoH).
 
 ---
 
-### E. `GET /sitemap.xml` (`/api/sitemap`)
+### E. `GET | POST | DELETE /api/r2-storage` (Native Cloudflare R2 Media & Backups)
 
-Dynamically generates an XML Sitemap covering `/`, `/profil`, `/berita`, `/kalender`, `/bantuan`, `/ppdb`, `/docs`, and every published `/berita/:slug` URL.
+- `GET /api/r2-storage?key=media/...`: Streams public media directly from Cloudflare R2 (`WIYATAX_R2`). Backup keys (`backups/...`) and object listing (`?prefix=backups/`) require a verified Firebase Bearer token.
+- `POST /api/r2-storage` *(Staff/Admin Firebase Bearer token)*: Accepts `multipart/form-data` (`file`, `category`, `tenantSlug`) up to 25 MB, or `application/json` (`kind: "backup"`, `contentBase64`) for admin backup archives.
+- `DELETE /api/r2-storage?key=...` *(Staff/Admin Firebase Bearer token)*: Deletes the specified object key from `WIYATAX_R2`.
+
+---
+
+### F. `GET /api/health`, `GET /api/uptime`, & `GET /sitemap.xml`
+
+- `/api/health`: Returns active runtime (`cloudflare-workers`, `vercel`, or `node-dev`), R2/KV binding status, Firebase/Firestore readiness, and Maps availability.
+- `/api/uptime`: Executes parallel live probes across `/api/health`, `/api/public-v1`, `/api/school-feed`, `/api/tenant-resolve`, and Firestore REST.
+- `/sitemap.xml` (`/api/sitemap`): Dynamically generates an XML Sitemap covering `/`, `/profil`, `/berita`, `/kalender`, `/bantuan`, `/ppdb`, `/docs`, and every published `/berita/:slug` URL.
 
 ---
 

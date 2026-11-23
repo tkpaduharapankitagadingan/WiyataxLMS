@@ -1,5 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { GalleryItem, HelpArticle, Post, RouteView, SiteSettings, Teacher } from '../types.ts';
+import type {
+  GalleryItem,
+  HelpArticle,
+  Post,
+  RouteView,
+  SiteSettings,
+  Teacher,
+  TenantResolutionPayload,
+} from '../types.ts';
 import {
   DEFAULT_SITE_SETTINGS,
   INITIAL_GALLERY,
@@ -8,6 +16,7 @@ import {
   INITIAL_TEACHERS,
   SCHOOL_ASSETS,
 } from '../data/seedData.ts';
+import { fetchTenantResolution } from '../services/ecosystemService.ts';
 import { THEME_PRESETS, type ThemePresetDefinition, type ThemePresetId } from '../utils/themeEngine.ts';
 
 export type DemoLang = 'id' | 'en';
@@ -326,6 +335,11 @@ interface DemoContextValue {
   setActiveTourIndex: (idx: number) => void;
   hasCustomPresetOverride: boolean;
   resetPresetToCms: () => void;
+  platformRootDomains: string[];
+  saasTargetCname: string;
+  resolvedTenantDomain: TenantResolutionPayload['tenantDomain'];
+  isDemoHost: boolean;
+  refreshTenantResolution: () => Promise<void>;
 }
 
 const DemoContext = createContext<DemoContextValue | null>(null);
@@ -397,6 +411,36 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   const [tourOpen, setTourOpen] = useState(false);
   const [activeTourIndex, setActiveTourIndex] = useState(0);
+  const [platformRootDomains, setPlatformRootDomains] = useState<string[]>([
+    'wiyataxlms.cloud',
+    'wiyatax.edu.id',
+    'siakad-cloud.app',
+  ]);
+  const [saasTargetCname, setSaasTargetCname] = useState('edge.wiyataxlms.cloud');
+  const [resolvedTenantDomain, setResolvedTenantDomain] =
+    useState<TenantResolutionPayload['tenantDomain']>(null);
+  const [isDemoHost, setIsDemoHost] = useState(true);
+
+  const refreshTenantResolution = async () => {
+    const payload = await fetchTenantResolution();
+    if (!payload) return;
+    if (Array.isArray(payload.platformRootDomains) && payload.platformRootDomains.length > 0) {
+      setPlatformRootDomains(payload.platformRootDomains);
+    }
+    if (payload.saasTargetCname) {
+      setSaasTargetCname(payload.saasTargetCname);
+    }
+    setIsDemoHost(payload.isDemoHost);
+    setResolvedTenantDomain(payload.tenantDomain);
+    if (payload.tenantDomain && !payload.isDemoHost) {
+      setDeployModeState(payload.tenantDomain.deployMode);
+      setTenantIdState(payload.tenantDomain.presetId);
+    }
+  };
+
+  useEffect(() => {
+    void refreshTenantResolution();
+  }, []);
 
   const setLang = (next: DemoLang) => {
     setLangState(next);
@@ -520,6 +564,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         setActiveTourIndex,
         hasCustomPresetOverride,
         resetPresetToCms,
+        platformRootDomains,
+        saasTargetCname,
+        resolvedTenantDomain,
+        isDemoHost,
+        refreshTenantResolution,
       }}
     >
       {children}

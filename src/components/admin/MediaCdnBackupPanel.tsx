@@ -11,6 +11,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import {
+  auth,
   clearDriveSessionToken,
   connectGoogleDriveSession,
 } from '../../firebase.ts';
@@ -18,7 +19,9 @@ import {
   buildBackupZipArchive,
   createDriveFolder,
   deleteDriveFile,
+  deleteR2Object,
   listDriveFolders,
+  uploadBackupToR2,
   uploadBlobToGoogleDrive,
   uploadSchoolMediaFile,
   validateWorkspaceDomain,
@@ -81,7 +84,7 @@ export function MediaCdnBackupPanel({
   onToast,
   canConfigureCdn = true,
 }: MediaCdnBackupPanelProps) {
-  const { t } = useDemo();
+  const { t, tenantId } = useDemo();
   const [cdnDraft, setCdnDraft] = useState(theme.cdnConfig);
   const [backupDraft, setBackupDraft] = useState(theme.backupConfig);
   const [savingConfig, setSavingConfig] = useState(false);
@@ -223,6 +226,7 @@ export function MediaCdnBackupPanel({
         cdnConfig: cdnDraft,
         driveAccessToken,
         driveAccountEmail,
+        tenantSlug: tenantId,
       });
       await saveMediaAssetRecord({
         title: uploadTitle.trim() || file.name.replace(/\.[^.]+$/, ''),
@@ -233,6 +237,7 @@ export function MediaCdnBackupPanel({
         url: res.url,
         cdnUrl: res.cdnUrl,
         driveFileId: res.driveFileId,
+        r2ObjectKey: res.r2ObjectKey,
         workspaceAccountEmail: res.workspaceAccountEmail,
         category: uploadCategory,
         isPublicDownload,
@@ -256,7 +261,7 @@ export function MediaCdnBackupPanel({
     }
   };
 
-  const executeBackup = async (destination: 'google_drive' | 'json_download') => {
+  const executeBackup = async (destination: 'google_drive' | 'cloudflare_r2' | 'json_download') => {
     setRunningBackup(true);
     try {
       const bundle = await buildBackupZipArchive({
@@ -289,6 +294,37 @@ export function MediaCdnBackupPanel({
           triggeredBy: actorEmail,
         });
         onToast('ok', t(`Arsip backup (${bundle.itemCount} item) diunduh.`, `Backup archive (${bundle.itemCount} items) downloaded.`));
+      } else if (destination === 'cloudflare_r2') {
+        const uploadedR2 = await uploadBackupToR2({
+          fileName: bundle.fileName,
+          blob: bundle.blob,
+          tenantSlug: tenantId,
+        });
+
+        await recordBackupJob({
+          mode: backupDraft.mode,
+          destination: 'cloudflare_r2',
+          r2ObjectKey: uploadedR2.key,
+          fileName: bundle.fileName,
+          itemCount: bundle.itemCount,
+          byteSize: uploadedR2.sizeBytes,
+          status: 'completed',
+          triggeredBy: actorEmail,
+        });
+
+        const nowIso = new Date().toISOString();
+        await saveThemeConfig({
+          ...theme,
+          cdnConfig: cdnDraft,
+          backupConfig: {
+            ...backupDraft,
+            lastRunAt: nowIso,
+            lastIncrementalCursor: nowIso,
+          },
+          updatedBy: actorEmail,
+        });
+
+        onToast('ok', t(`Backup ${backupDraft.mode} tersimpan ke Cloudflare R2 (${uploadedR2.key}).`, `Backup archived to Cloudflare R2 (${uploadedR2.key}).`));
       } else {
         if (!driveAccessToken) {
           throw new Error(t('Hubungkan Google Drive terlebih dahulu.', 'Connect Google Drive first.'));
@@ -334,6 +370,39 @@ export function MediaCdnBackupPanel({
       }
     } catch (err) {
       onToast('err', err instanceof Error ? err.message : t('Proses backup gagal.', 'Backup process failed.'));
+    } finally {
+      setRunningBackup(false);
+    }
+  };
+
+  const executeEdgeCronSnapshot = async () => {
+    setRunningBackup(true);
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      if (!token) {
+        throw new Error(t('Sesi admin diperlukan.', 'Admin session required.'));
+      }
+      const res = await fetch(`/api/cron-backup?mode=${encodeURIComponent(backupDraft.mode)}&persist=1`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        r2Stored?: boolean;
+        r2ObjectKey?: string;
+        totalItems?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || `Edge Cron gagal (${res.status}).`);
+      }
+      onToast(
+        'ok',
+        payload.r2Stored && payload.r2ObjectKey
+          ? t(`Snapshot Cron Edge ditulis ke R2 (${payload.r2ObjectKey}).`, `Edge Cron snapshot written to R2 (${payload.r2ObjectKey}).`)
+          : t(`Snapshot Cron Edge berhasil dibuat (${payload.totalItems ?? 0} dokumen).`, `Edge Cron snapshot completed (${payload.totalItems ?? 0} documents).`)
+      );
+    } catch (err) {
+      onToast('err', err instanceof Error ? err.message : t('Gagal menjalankan Cron Snapshot.', 'Edge Cron failed.'));
     } finally {
       setRunningBackup(false);
     }
@@ -475,6 +544,9 @@ export function MediaCdnBackupPanel({
                                   () => {}
                                 );
                               }
+                              if (m.r2ObjectKey) {
+                                await deleteR2Object(m.r2ObjectKey).catch(() => {});
+                              }
                               await deleteMediaAssetRecord(m.id);
                               onToast('ok', t(`Berkas "${m.title}" dihapus.`, `Deleted "${m.title}".`));
                             },
@@ -523,11 +595,26 @@ export function MediaCdnBackupPanel({
                 className="mt-1 w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg font-medium text-slate-900 dark:text-slate-100"
               >
                 <option value="firebase">Firebase Storage + Custom CDN URL</option>
+                <option value="r2">Cloudflare R2 (Worker Binding · Zero Egress)</option>
                 <option value="google_drive">Google Drive API (Workspace / CDN Gateway)</option>
                 <option value="cloudinary">Cloudinary (Unsigned Upload + CDN)</option>
-                <option value="s3">S3-Compatible Storage (R2 / AWS / MinIO)</option>
+                <option value="s3">S3-Compatible Storage (External Presigned / MinIO)</option>
               </select>
             </div>
+
+            {cdnDraft.activeProvider === 'r2' && (
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 space-y-1">
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  Cloudflare R2 Native Worker Binding (<code className="font-mono">WIYATAX_R2</code>)
+                </p>
+                <p className="text-[11px] leading-relaxed">
+                  {t(
+                    'Unggahan dialirkan aman via POST /api/r2-storage menggunakan token staf dan disajikan via /api/cdn-gateway?r2Key=... atau URL publik R2 Anda.',
+                    'Uploads stream securely through POST /api/r2-storage using staff Bearer tokens and serve via /api/cdn-gateway?r2Key=... or your custom R2 CDN domain.'
+                  )}
+                </p>
+              </div>
+            )}
 
             <div>
               <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -844,11 +931,30 @@ export function MediaCdnBackupPanel({
                 <button
                   type="button"
                   disabled={runningBackup}
+                  onClick={() => void executeBackup('cloudflare_r2')}
+                  className="py-2.5 px-3 bg-slate-900 dark:bg-slate-800 text-white font-semibold rounded-lg border border-slate-700 hover:bg-slate-800 cursor-pointer"
+                >
+                  {runningBackup
+                    ? t('Memproses...', 'Processing...')
+                    : t('Cadangkan ZIP ke Cloudflare R2', 'Backup ZIP to Cloudflare R2')}
+                </button>
+                <button
+                  type="button"
+                  disabled={runningBackup}
                   onClick={() => void executeBackup('json_download')}
                   className="py-2.5 px-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 hover:border-[var(--school-primary,#4F46E5)] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   {t('Unduh Arsip ZIP Lokal', 'Download Local ZIP')}
+                </button>
+                <button
+                  type="button"
+                  disabled={runningBackup}
+                  onClick={() => void executeEdgeCronSnapshot()}
+                  className="py-2.5 px-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 hover:border-[var(--school-accent,#0284C7)] cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  {t('Uji Snapshot Cron R2', 'Trigger Edge Cron R2')}
                 </button>
               </div>
             </div>
@@ -865,7 +971,7 @@ export function MediaCdnBackupPanel({
                         <p className="font-mono text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate">
                           {job.fileName}
                         </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                           {job.mode} · {job.destination} · {job.itemCount} items
                         </p>
                       </div>
@@ -884,6 +990,9 @@ export function MediaCdnBackupPanel({
                                 await deleteDriveFile(driveAccessToken, job.driveFileId).catch(
                                   () => {}
                                 );
+                              }
+                              if (job.r2ObjectKey) {
+                                await deleteR2Object(job.r2ObjectKey).catch(() => {});
                               }
                               await deleteBackupJobRecord(job.id);
                               onToast('ok', t('Arsip backup dihapus.', 'Backup job deleted.'));

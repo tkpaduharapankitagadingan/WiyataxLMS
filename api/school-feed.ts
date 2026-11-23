@@ -1,4 +1,5 @@
-import firebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
+import type { WorkerEnv } from './_cfTypes.ts';
+import { getFirebaseTargets } from './_runtime.ts';
 
 interface FirestoreRestValue {
   stringValue?: string;
@@ -11,11 +12,6 @@ interface FirestoreRestValue {
 interface FirestoreRestDoc {
   name: string;
   fields?: Record<string, FirestoreRestValue>;
-}
-
-function getEnv(key: string): string {
-  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-  return proc?.env?.[key] || '';
 }
 
 function getString(
@@ -46,12 +42,8 @@ function getNumber(
   return fallback;
 }
 
-export async function GET(): Promise<Response> {
-  const projectId = getEnv('FIREBASE_PROJECT_ID') || firebaseConfig.projectId || '';
-  const databaseId =
-    getEnv('FIREBASE_DATABASE_ID') ||
-    (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-    'ai-studio-wiyataxlms-815fceb1-127f-433d-8dc9-6edca734e57a';
+export async function GET(_request?: Request, env?: WorkerEnv): Promise<Response> {
+  const { projectId, firestoreBaseUrl: baseUrl } = getFirebaseTargets(env);
 
   if (!projectId) {
     return Response.json(
@@ -59,10 +51,6 @@ export async function GET(): Promise<Response> {
       { status: 500 }
     );
   }
-
-  const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-    projectId
-  )}/databases/${encodeURIComponent(databaseId)}/documents`;
 
   let schoolProfile: Record<string, unknown> = {
     schoolName: 'Wiyatax Global Academy',

@@ -51,6 +51,7 @@ import {
   subscribeApiKeys,
   subscribeAuditLogs,
   subscribeBackupJobs,
+  subscribeTenantDomains,
   subscribeUptimeChecks,
   subscribeUserRoles,
   subscribeWebhooks,
@@ -83,6 +84,7 @@ import type {
   StudentReport,
   SupportTicket,
   Teacher,
+  TenantDomainRecord,
   ThemeConfig,
   UptimeCheck,
   UserRole,
@@ -92,6 +94,7 @@ import type {
 import { RichTextEditor } from '../RichTextEditor.tsx';
 import { AppearanceThemePanel } from '../admin/AppearanceThemePanel.tsx';
 import { MediaCdnBackupPanel } from '../admin/MediaCdnBackupPanel.tsx';
+import { DomainMultiTenantPanel } from '../admin/DomainMultiTenantPanel.tsx';
 import { RolesAndUsersPanel } from '../admin/RolesAndUsersPanel.tsx';
 import { ReportsEventsTicketsPanel } from '../admin/ReportsEventsTicketsPanel.tsx';
 import { DeveloperOpsPanel } from '../admin/DeveloperOpsPanel.tsx';
@@ -213,6 +216,7 @@ export function AdminCmsView({
   const [uptimeChecks, setUptimeChecks] = useState<UptimeCheck[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [backupJobs, setBackupJobs] = useState<BackupJob[]>([]);
+  const [tenantDomains, setTenantDomains] = useState<TenantDomainRecord[]>([]);
 
   // Confirm delete dialog state
   const [confirmDelete, setConfirmDelete] = useState<{
@@ -338,6 +342,7 @@ export function AdminCmsView({
       unsubs.push(subscribeWebhooks(setWebhooks, (err) => console.error(err)));
       unsubs.push(subscribeAuditLogs(setAuditLogs));
       unsubs.push(subscribeBackupJobs(setBackupJobs));
+      unsubs.push(subscribeTenantDomains(setTenantDomains, (err) => console.error(err)));
     }
 
     return () => {
@@ -938,7 +943,7 @@ export function AdminCmsView({
     { id: 'help', label: `${t('Pusat Bantuan', 'Help Center')} (${helpArticles.length})` },
     { id: 'ppdb', label: `${t('Admisi / PPDB', 'Admissions')} (${ppdbList.length})` },
     { id: 'people', label: t('Pengajar & Galeri', 'Faculty & Gallery') },
-    ...(isAdmin ? [{ id: 'settings' as AdminTab, label: t('Profil & Impor WP', 'Profile & WP Import') }] : []),
+    ...(isAdmin ? [{ id: 'settings' as AdminTab, label: t('Profil, Domain & Impor', 'Profile, Domains & Import') }] : []),
     ...(isAdmin ? [{ id: 'devops' as AdminTab, label: t('API, Uptime & Audit', 'API, Uptime & Audit') }] : []),
   ];
 
@@ -1864,9 +1869,15 @@ export function AdminCmsView({
         </div>
       )}
 
-      {/* TAB: INSTITUTION PROFILE & WORDPRESS BACKUP IMPORTER (ADMIN ONLY) */}
+      {/* TAB: INSTITUTION PROFILE, MULTI-TENANT DOMAINS & WORDPRESS BACKUP IMPORTER (ADMIN ONLY) */}
       {activeTab === 'settings' && isAdmin && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="space-y-8">
+          <DomainMultiTenantPanel
+            actorEmail={actorEmail}
+            tenantDomains={tenantDomains}
+            onToast={showToast}
+          />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <form onSubmit={handleSaveSettings} className={`lg:col-span-7 ${cardClass} p-6 space-y-4`}>
             <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white pb-3 border-b border-slate-200 dark:border-slate-800">
               {t('Pengaturan Profil Resmi Institusi', 'White-Label Institution Settings')}
@@ -2110,6 +2121,7 @@ export function AdminCmsView({
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
 

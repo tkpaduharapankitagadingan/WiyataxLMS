@@ -1,16 +1,5 @@
-import firebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
-
-function resolveOrigin(request: Request): string {
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  const host = forwardedHost || request.headers.get('host');
-  const proto = request.headers.get('x-forwarded-proto') || 'https';
-  if (host) return `${proto}://${host.split(',')[0].trim()}`;
-  try {
-    return new URL(request.url).origin;
-  } catch {
-    return 'https://demo.wiyataxlms.dev';
-  }
-}
+import type { WorkerEnv } from './_cfTypes.ts';
+import { getFirebaseTargets, resolveRequestOrigin } from './_runtime.ts';
 
 async function probeEndpoint(name: string, targetUrl: string) {
   const started = Date.now();
@@ -43,19 +32,15 @@ async function probeEndpoint(name: string, targetUrl: string) {
   }
 }
 
-export async function GET(request: Request): Promise<Response> {
-  const origin = resolveOrigin(request);
-  const projectId = firebaseConfig.projectId || '';
-  const databaseId =
-    (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-    'ai-studio-wiyataxlms-815fceb1-127f-433d-8dc9-6edca734e57a';
-  const firestoreCheckUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-    projectId
-  )}/databases/${encodeURIComponent(databaseId)}/documents/site_settings/main`;
+export async function GET(request: Request, env?: WorkerEnv): Promise<Response> {
+  const origin = resolveRequestOrigin(request);
+  const { firestoreBaseUrl } = getFirebaseTargets(env);
+  const firestoreCheckUrl = `${firestoreBaseUrl}/site_settings/main`;
 
   const probes = await Promise.all([
     probeEndpoint('Portal Health API', `${origin}/api/health`),
     probeEndpoint('Public REST API v1', `${origin}/api/public-v1?resource=settings`),
+    probeEndpoint('Tenant Domain Resolver', `${origin}/api/tenant-resolve`),
     probeEndpoint('Dynamic XML Sitemap', `${origin}/api/sitemap`),
     probeEndpoint('Edge CDN Gateway', `${origin}/api/cdn-gateway`),
     probeEndpoint('Firestore REST Database', firestoreCheckUrl),

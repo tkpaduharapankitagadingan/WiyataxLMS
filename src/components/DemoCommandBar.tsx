@@ -47,9 +47,57 @@ export function DemoCommandBar({ currentView, onNavigate }: DemoCommandBarProps)
     setActiveTourIndex,
     hasCustomPresetOverride,
     resetPresetToCms,
+    resolvedTenantDomain,
+    isDemoHost,
   } = useDemo();
 
   const [collapsedBar, setCollapsedBar] = useState(false);
+
+  // On bound production custom/SaaS school hostnames, keep public UI clean (hide demo simulator bar)
+  if (resolvedTenantDomain && !isDemoHost) {
+    return (
+      <div className="no-print bg-slate-900 dark:bg-slate-950 text-slate-200 border-b border-slate-800 text-xs">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 font-mono text-[11px] text-slate-300 truncate">
+            <span className="font-semibold text-white">{resolvedTenantDomain.institutionName}</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="text-slate-400">{resolvedTenantDomain.hostname}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleDark}
+              aria-label={isDark ? t('Aktifkan Mode Terang', 'Enable Light Mode') : t('Aktifkan Mode Gelap', 'Enable Dark Mode')}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200 hover:text-white cursor-pointer"
+            >
+              {isDark ? <Sun className="w-3 h-3 text-amber-300" /> : <Moon className="w-3 h-3 text-sky-300" />}
+              <span className="text-[11px]">{isDark ? 'Light' : 'Dark'}</span>
+            </button>
+            <div role="group" aria-label="Language switcher" className="inline-flex items-center rounded bg-slate-800 p-0.5 border border-slate-700">
+              <button
+                type="button"
+                onClick={() => setLang('id')}
+                className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                  lang === 'id' ? 'bg-white text-slate-900' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                ID
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                  lang === 'en' ? 'bg-white text-slate-900' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>

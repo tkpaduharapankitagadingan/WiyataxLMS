@@ -171,7 +171,7 @@ export interface AccessCode {
   updatedAt: Date;
 }
 
-export type CdnProvider = 'firebase' | 'cloudinary' | 's3' | 'google_drive' | 'external';
+export type CdnProvider = 'firebase' | 'r2' | 'cloudinary' | 's3' | 'google_drive' | 'external';
 export type BackupMode = 'full' | 'partial' | 'incremental' | 'text_code' | 'media';
 
 export interface CdnConfig {
@@ -239,6 +239,7 @@ export interface MediaAsset {
   url: string;
   cdnUrl?: string;
   driveFileId?: string;
+  r2ObjectKey?: string;
   workspaceAccountEmail?: string;
   category: string;
   isPublicDownload: boolean;
@@ -394,13 +395,54 @@ export interface AuditLog {
 export interface BackupJob {
   id: string;
   mode: BackupMode;
-  destination: 'google_drive' | 'json_download';
+  destination: 'google_drive' | 'cloudflare_r2' | 'json_download';
   driveFileId?: string;
   driveAccountEmail?: string;
+  r2ObjectKey?: string;
   fileName: string;
   itemCount: number;
   byteSize: number;
   status: 'completed' | 'failed' | 'scheduled';
   triggeredBy: string;
   createdAt: Date;
+}
+
+export type DomainRoutingType = 'system_subdomain' | 'custom_domain';
+
+export interface TenantDomainRecord {
+  id: string;
+  hostname: string;
+  domainType: DomainRoutingType;
+  rootDomain?: string;
+  subdomainLabel?: string;
+  tenantSlug: string;
+  presetId: 'k12' | 'university' | 'preschool';
+  institutionName: string;
+  deployMode: 'saas' | 'self_hosted';
+  verificationStatus: 'pending_dns' | 'active';
+  verificationToken: string;
+  ownerEmail: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface TenantResolutionPayload {
+  platform: string;
+  platformRootDomains: string[];
+  saasTargetCname: string;
+  hostname: string;
+  resolutionSource: 'kv_cache' | 'firestore' | 'preview_demo' | 'unregistered';
+  isDemoHost: boolean;
+  kvCacheEnabled: boolean;
+  tenantDomain: {
+    hostname: string;
+    domainType: DomainRoutingType;
+    rootDomain?: string;
+    subdomainLabel?: string;
+    tenantSlug: string;
+    presetId: 'k12' | 'university' | 'preschool';
+    institutionName: string;
+    deployMode: 'saas' | 'self_hosted';
+    verificationStatus: 'pending_dns' | 'active';
+  } | null;
 }

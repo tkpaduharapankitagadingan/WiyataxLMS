@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { storage } from '../firebase.ts';
+import { auth, storage } from '../firebase.ts';
 import type {
   BackupMode,
   CdnConfig,
@@ -19,6 +19,7 @@ export interface UploadResult {
   cdnUrl: string;
   provider: CdnProvider;
   driveFileId?: string;
+  r2ObjectKey?: string;
   workspaceAccountEmail?: string;
 }
 
@@ -206,16 +207,126 @@ export async function deleteDriveFile(accessToken: string, fileId: string): Prom
   }
 }
 
+export async function deleteR2Object(r2Key: string): Promise<void> {
+  const token = await auth.currentUser?.getIdToken().catch(() => null);
+  if (!token) {
+    throw new Error('Autentikasi staff/admin diperlukan untuk menghapus objek R2.');
+  }
+  const res = await fetch(`/api/r2-storage?key=${encodeURIComponent(r2Key)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const errPayload = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errPayload.error || `Gagal menghapus objek R2 (${res.status}).`);
+  }
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+export async function uploadBackupToR2(params: {
+  fileName: string;
+  blob: Blob;
+  tenantSlug?: string;
+}): Promise<{ key: string; url: string; cdnUrl: string; sizeBytes: number }> {
+  const token = await auth.currentUser?.getIdToken().catch(() => null);
+  if (!token) {
+    throw new Error('Autentikasi admin diperlukan untuk mengunggah backup ke Cloudflare R2.');
+  }
+  const buf = await params.blob.arrayBuffer();
+  const contentBase64 = arrayBufferToBase64(buf);
+  const res = await fetch('/api/r2-storage', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      kind: 'backup',
+      fileName: params.fileName,
+      tenantSlug: params.tenantSlug || 'default',
+      contentBase64,
+      mimeType: params.blob.type || 'application/zip',
+    }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    key?: string;
+    url?: string;
+    cdnUrl?: string;
+    sizeBytes?: number;
+    error?: string;
+  };
+  if (!res.ok || !payload.key) {
+    throw new Error(payload.error || `Unggah backup ke Cloudflare R2 gagal (${res.status}).`);
+  }
+  return {
+    key: payload.key,
+    url: payload.url || `/api/cdn-gateway?r2Key=${encodeURIComponent(payload.key)}`,
+    cdnUrl: payload.cdnUrl || payload.url || `/api/cdn-gateway?r2Key=${encodeURIComponent(payload.key)}`,
+    sizeBytes: payload.sizeBytes || params.blob.size,
+  };
+}
+
 export async function uploadSchoolMediaFile(params: {
   file: File;
   category: string;
   cdnConfig: CdnConfig;
   driveAccessToken: string | null;
   driveAccountEmail: string | null;
+  tenantSlug?: string;
 }): Promise<UploadResult> {
-  const { file, category, cdnConfig, driveAccessToken, driveAccountEmail } = params;
+  const { file, category, cdnConfig, driveAccessToken, driveAccountEmail, tenantSlug } = params;
   const provider = cdnConfig.activeProvider;
   const safeName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+
+  if (provider === 'r2') {
+    const token = await auth.currentUser?.getIdToken().catch(() => null);
+    if (!token) {
+      throw new Error('Silakan masuk dengan akun staff/admin sebelum mengunggah ke Cloudflare R2.');
+    }
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('category', category);
+    formData.append('tenantSlug', tenantSlug || 'default');
+    const res = await fetch('/api/r2-storage', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      key?: string;
+      url?: string;
+      cdnUrl?: string;
+      error?: string;
+    };
+    if (!res.ok || !data.key) {
+      throw new Error(
+        data.error ||
+          `Unggah Cloudflare R2 gagal (${res.status}). Pastikan Worker dijalankan via \`npx wrangler dev\` atau sudah dideploy dengan binding WIYATAX_R2.`
+      );
+    }
+    const baseUrl = data.url || `/api/cdn-gateway?r2Key=${encodeURIComponent(data.key)}`;
+    const resolvedCdn = data.cdnUrl || baseUrl;
+    return {
+      url: baseUrl,
+      cdnUrl: cdnConfig.customCdnBaseUrl ? applyCustomCdnUrl(resolvedCdn, cdnConfig) : resolvedCdn,
+      provider: 'r2',
+      r2ObjectKey: data.key,
+    };
+  }
 
   if (provider === 'google_drive') {
     const domainCheck = validateWorkspaceDomain(driveAccountEmail, cdnConfig);

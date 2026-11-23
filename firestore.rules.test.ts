@@ -96,4 +96,18 @@ export const DIRTY_DOZEN_SCENARIOS: DirtyDozenScenario[] = [
     operation: 'update',
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 'DD-13',
+    title: 'Reject unauthenticated or non-admin listing/modifying tenant_domains',
+    collection: 'tenant_domains',
+    operation: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-14',
+    title: 'Reject pending_dns tenant_domains public read before activation',
+    collection: 'tenant_domains',
+    operation: 'get',
+    expected: 'PERMISSION_DENIED',
+  },
 ];
