@@ -13,13 +13,13 @@ import {
   UserCheck,
 } from 'lucide-react';
 import {
-  consumeGoogleRedirectResult,
   formatAuthErrorMessage,
   getDriveAccessToken,
   getDriveAccountEmail,
   signInWithGoogle,
   signInWithGoogleRedirect,
   signOutAdmin,
+  type AuthErrorInfo,
 } from '../../firebase.ts';
 import {
   deleteGalleryItem,
@@ -102,6 +102,10 @@ import { DeveloperOpsPanel } from '../admin/DeveloperOpsPanel.tsx';
 interface AdminCmsViewProps {
   user: User | null;
   userRole: UserRole | null;
+  authReady?: boolean;
+  roleResolving?: boolean;
+  redirectAuthError?: AuthErrorInfo | null;
+  onClearRedirectError?: () => void;
   settings: SiteSettings;
   theme: ThemeConfig;
   siteStats: SiteStats;
@@ -124,6 +128,10 @@ type AdminTab =
 export function AdminCmsView({
   user,
   userRole,
+  authReady = true,
+  roleResolving = false,
+  redirectAuthError = null,
+  onClearRedirectError,
   settings,
   theme,
   siteStats,
@@ -180,12 +188,9 @@ export function AdminCmsView({
   const [activeTab, setActiveTab] = useState<AdminTab>(
     isTeacherOrAdmin ? 'posts' : 'academic_support'
   );
+  const [hasSelectedTab, setHasSelectedTab] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<{
-    code: string;
-    message: string;
-    canOfferRedirect: boolean;
-  } | null>(null);
+  const [authError, setAuthError] = useState<AuthErrorInfo | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [seeding, setSeeding] = useState(false);
 
@@ -286,9 +291,17 @@ export function AdminCmsView({
     setMissionText(settings.mission.join('\n'));
   }, [settings]);
 
-  // Ensure activeTab stays valid for the user's dynamic role
+  // Keep activeTab synced to user's resolved role & enforce RBAC tab boundaries
   useEffect(() => {
+    if (!user) {
+      setHasSelectedTab(false);
+      return;
+    }
     if (!isCmsAuthorized) return;
+    if (!hasSelectedTab) {
+      setActiveTab(isTeacherOrAdmin ? 'posts' : 'academic_support');
+      return;
+    }
     if (
       userRole === 'staff' &&
       (activeTab === 'posts' ||
@@ -307,7 +320,7 @@ export function AdminCmsView({
     ) {
       setActiveTab('posts');
     }
-  }, [userRole, isCmsAuthorized, activeTab]);
+  }, [user, userRole, isCmsAuthorized, isTeacherOrAdmin, activeTab, hasSelectedTab]);
 
   useEffect(() => {
     if (!user || !isCmsAuthorized) return;
@@ -351,23 +364,9 @@ export function AdminCmsView({
   }, [user, isCmsAuthorized, isTeacherOrAdmin, isAdmin]);
 
   useEffect(() => {
-    let active = true;
-    consumeGoogleRedirectResult()
-      .then(() => {
-        if (!active) return;
-        const tok = getDriveAccessToken();
-        const eml = getDriveAccountEmail();
-        if (tok) setDriveAccessToken(tok);
-        if (eml) setDriveAccountEmail(eml);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setAuthError(formatAuthErrorMessage(err));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    setDriveAccessToken(getDriveAccessToken());
+    setDriveAccountEmail(getDriveAccountEmail());
+  }, [user]);
 
   const showToast = (type: 'ok' | 'err', text: string) => {
     setToast({ type, text });
@@ -377,12 +376,12 @@ export function AdminCmsView({
   const handleLogin = async () => {
     setAuthLoading(true);
     setAuthError(null);
+    onClearRedirectError?.();
     try {
       await signInWithGoogle();
     } catch (err) {
       const formatted = formatAuthErrorMessage(err);
       setAuthError(formatted);
-      showToast('err', formatted.message);
     } finally {
       setAuthLoading(false);
     }
@@ -391,6 +390,7 @@ export function AdminCmsView({
   const handleRedirectLogin = async () => {
     setAuthLoading(true);
     setAuthError(null);
+    onClearRedirectError?.();
     try {
       await signInWithGoogleRedirect();
     } catch (err) {
@@ -778,6 +778,30 @@ export function AdminCmsView({
     }
   };
 
+  const visibleAuthError = authError || redirectAuthError;
+
+  // --- Gate 0: Resolving Auth Session or RBAC Role ---
+  if (!authReady || (user && roleResolving)) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-16">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 space-y-3 text-center shadow-xs">
+          <p className="text-xs uppercase tracking-widest text-[var(--school-accent,#0284C7)] font-semibold">
+            {t('Memverifikasi Sesi & Peran RBAC', 'Verifying Session & RBAC Role')}
+          </p>
+          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+            {t('Menyiapkan Panel CMS Admin...', 'Preparing Admin CMS Workspace...')}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {t(
+              'Mohon tunggu sebentar, sistem sedang memeriksa akun Google dan hak akses institusi Anda.',
+              'Please wait a moment while we verify your Google account and institutional permissions.'
+            )}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   // --- Gate 1: Not Signed In ---
   if (!user) {
     return (
@@ -803,7 +827,7 @@ export function AdminCmsView({
               type="button"
               disabled={authLoading}
               onClick={handleLogin}
-              className="gsi-material-button inline-flex items-center gap-3 px-6 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-medium text-slate-900 dark:text-white hover:border-[var(--school-primary,#4F46E5)] transition-colors shadow-xs cursor-pointer disabled:opacity-60"
+              className="gsi-material-button inline-flex items-center justify-center gap-3 px-6 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-medium text-slate-900 dark:text-white hover:border-[var(--school-primary,#4F46E5)] transition-colors shadow-xs cursor-pointer disabled:opacity-60"
             >
               <svg className="w-5 h-5" viewBox="0 0 48 48" aria-hidden="true">
                 <path
@@ -825,21 +849,9 @@ export function AdminCmsView({
               </svg>
               {authLoading ? t('Menghubungkan Google...', 'Connecting Google...') : 'Sign in with Google'}
             </button>
-
-            <button
-              type="button"
-              disabled={authLoading}
-              onClick={handleRedirectLogin}
-              className="text-xs font-medium text-[var(--school-primary,#4F46E5)] dark:text-indigo-400 hover:underline disabled:opacity-60 cursor-pointer"
-            >
-              {t(
-                'Popup tidak terbuka? Masuk via pengalihan halaman',
-                'Popup blocked? Sign in via full-page redirect'
-              )}
-            </button>
           </div>
 
-          {authError && (
+          {visibleAuthError && (
             <div
               role="alert"
               className="text-left p-4 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/50 text-red-900 dark:text-red-200 text-xs leading-relaxed flex items-start gap-2.5"
@@ -849,8 +861,8 @@ export function AdminCmsView({
                 <p className="font-semibold">
                   {t('Tidak dapat membuka login Google', 'Could not complete Google Sign-In')}
                 </p>
-                <p>{authError.message}</p>
-                {authError.canOfferRedirect && (
+                <p>{visibleAuthError.message}</p>
+                {visibleAuthError.canOfferRedirect && (
                   <button
                     type="button"
                     onClick={handleRedirectLogin}
@@ -1013,7 +1025,10 @@ export function AdminCmsView({
           <button
             key={tab.id}
             type="button"
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              setHasSelectedTab(true);
+              setActiveTab(tab.id);
+            }}
             className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === tab.id
                 ? 'bg-white dark:bg-slate-900 text-[var(--school-primary,#4F46E5)] dark:text-indigo-300 font-semibold shadow-xs'

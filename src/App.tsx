@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { Analytics } from '@vercel/analytics/react';
-import { auth } from './firebase.ts';
+import {
+  auth,
+  consumeGoogleRedirectResult,
+  formatAuthErrorMessage,
+  type AuthErrorInfo,
+} from './firebase.ts';
 import { INITIAL_DOWNLOADS, INITIAL_EVENTS } from './data/seedData.ts';
 import {
   subscribeActiveTeachers,
@@ -66,8 +71,10 @@ function AppShell() {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
 
   const [authReady, setAuthReady] = useState(false);
+  const [roleResolving, setRoleResolving] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
+  const [redirectAuthError, setRedirectAuthError] = useState<AuthErrorInfo | null>(null);
 
   const [dbSettings, setDbSettings] = useState<SiteSettings | null>(null);
   const [dbTheme, setDbTheme] = useState<ThemeConfig | null>(null);
@@ -93,17 +100,58 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    consumeGoogleRedirectResult()
+      .then((redirectUser) => {
+        if (!active) return;
+        if (redirectUser) {
+          setRedirectAuthError(null);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setRedirectAuthError(formatAuthErrorMessage(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    let authSeq = 0;
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      const seq = ++authSeq;
+      setRoleResolving(true);
       setUser(firebaseUser);
-      if (firebaseUser && firebaseUser.emailVerified) {
-        const resolved = await resolveUserRoleByEmail(firebaseUser.email, firebaseUser.uid);
-        setUserRole(resolved.role);
-      } else {
-        setUserRole(null);
+      if (firebaseUser) {
+        setRedirectAuthError(null);
       }
-      setAuthReady(true);
+      try {
+        if (firebaseUser && firebaseUser.emailVerified) {
+          const resolved = await resolveUserRoleByEmail(firebaseUser.email, firebaseUser.uid);
+          if (!cancelled && seq === authSeq) {
+            setUserRole(resolved.role);
+          }
+        } else if (!cancelled && seq === authSeq) {
+          setUserRole(null);
+        }
+      } catch (err) {
+        console.error('Failed to resolve user role:', err);
+        if (!cancelled && seq === authSeq) {
+          setUserRole(null);
+        }
+      } finally {
+        if (!cancelled && seq === authSeq) {
+          setRoleResolving(false);
+          setAuthReady(true);
+        }
+      }
     });
-    return () => unsub();
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
@@ -327,6 +375,10 @@ function AppShell() {
           <PortalView
             user={user}
             userRole={userRole}
+            authReady={authReady}
+            roleResolving={roleResolving}
+            redirectAuthError={redirectAuthError}
+            onClearRedirectError={() => setRedirectAuthError(null)}
             events={effectiveEvents}
             downloads={effectiveDownloads}
             onNavigate={handleNavigate}
@@ -341,6 +393,10 @@ function AppShell() {
           <AdminCmsView
             user={user}
             userRole={userRole}
+            authReady={authReady}
+            roleResolving={roleResolving}
+            redirectAuthError={redirectAuthError}
+            onClearRedirectError={() => setRedirectAuthError(null)}
             settings={effectiveSettings}
             theme={effectiveTheme}
             siteStats={siteStats}

@@ -15,6 +15,7 @@ import {
   signInWithGoogle,
   signInWithGoogleRedirect,
   signOutAdmin,
+  type AuthErrorInfo,
 } from '../../firebase.ts';
 import {
   subscribeReportsForParentEmail,
@@ -35,6 +36,10 @@ import { DEMO_PORTAL_ACCESS_CODE, useDemo } from '../../contexts/DemoContext.tsx
 interface PortalViewProps {
   user: User | null;
   userRole: UserRole | null;
+  authReady?: boolean;
+  roleResolving?: boolean;
+  redirectAuthError?: AuthErrorInfo | null;
+  onClearRedirectError?: () => void;
   events: SchoolEvent[];
   downloads: MediaAsset[];
   onNavigate: (view: RouteView) => void;
@@ -43,16 +48,17 @@ interface PortalViewProps {
 export function PortalView({
   user,
   userRole,
+  authReady = true,
+  roleResolving = false,
+  redirectAuthError = null,
+  onClearRedirectError,
   events,
   downloads,
   onNavigate,
 }: PortalViewProps) {
   const { t, tenant } = useDemo();
   const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<{
-    message: string;
-    canOfferRedirect: boolean;
-  } | null>(null);
+  const [authError, setAuthError] = useState<AuthErrorInfo | null>(null);
 
   // Google-linked reports
   const [googleReports, setGoogleReports] = useState<StudentReport[]>([]);
@@ -97,11 +103,11 @@ export function PortalView({
   const handleGoogleLogin = async () => {
     setAuthLoading(true);
     setAuthError(null);
+    onClearRedirectError?.();
     try {
       await signInWithGoogle();
     } catch (err) {
-      const f = formatAuthErrorMessage(err);
-      setAuthError({ message: f.message, canOfferRedirect: f.canOfferRedirect });
+      setAuthError(formatAuthErrorMessage(err));
     } finally {
       setAuthLoading(false);
     }
@@ -223,6 +229,7 @@ export function PortalView({
 
   const isStaffMember = userRole === 'admin' || userRole === 'teacher' || userRole === 'staff';
   const hasPortalSession = Boolean(user || activeCodeDoc);
+  const visibleAuthError = authError || redirectAuthError;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-10">
@@ -244,6 +251,11 @@ export function PortalView({
 
         {(user || activeCodeDoc) && (
           <div className="flex flex-wrap items-center gap-2">
+            {user && roleResolving && (
+              <span className="text-xs text-slate-500 dark:text-slate-400 px-2 py-1">
+                {t('Memverifikasi peran...', 'Verifying role...')}
+              </span>
+            )}
             {isStaffMember && (
               <button
                 type="button"
@@ -288,10 +300,10 @@ export function PortalView({
                   'Access records seamlessly if your Google email is linked by an administrator or instructor to a learner profile.'
                 )}
               </p>
-              {authError && (
+              {visibleAuthError && (
                 <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-lg text-xs text-red-900 dark:text-red-200">
-                  {authError.message}
-                  {authError.canOfferRedirect && (
+                  {visibleAuthError.message}
+                  {visibleAuthError.canOfferRedirect && (
                     <button
                       type="button"
                       onClick={() => void signInWithGoogleRedirect()}
@@ -307,7 +319,7 @@ export function PortalView({
             <button
               type="button"
               onClick={handleGoogleLogin}
-              disabled={authLoading}
+              disabled={authLoading || !authReady}
               className="gsi-material-button inline-flex items-center justify-center gap-3 w-full px-5 py-3 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
             >
               <svg className="w-5 h-5" viewBox="0 0 48 48" aria-hidden="true">

@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
   doc,
   getDocFromServer,
 } from 'firebase/firestore';
@@ -22,7 +23,22 @@ const databaseId =
   'ai-studio-wiyataxlms-815fceb1-127f-433d-8dc9-6edca734e57a';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, databaseId);
+
+function createFirestoreInstance() {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+      },
+      databaseId
+    );
+  } catch {
+    return getFirestore(app, databaseId);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 
@@ -100,11 +116,18 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection(): Promise<void> {
+async function testConnection(retryAttempt = 0): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
+      if (retryAttempt < 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        return testConnection(retryAttempt + 1);
+      }
       console.error('Please check your Firebase configuration.');
     }
   }
@@ -112,23 +135,82 @@ async function testConnection(): Promise<void> {
 
 void testConnection();
 
+const PENDING_REDIRECT_STORAGE_KEY = 'wiyatax_pending_google_redirect';
+
+export interface AuthErrorInfo {
+  code: string;
+  message: string;
+  canOfferRedirect: boolean;
+}
+
+function isSameOriginAuthHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const authDomain = String(
+    (firebaseConfig as { authDomain?: string }).authDomain || ''
+  )
+    .trim()
+    .toLowerCase();
+  const host = window.location.hostname.trim().toLowerCase();
+  return Boolean(authDomain && host === authDomain);
+}
+
+function setPendingRedirectFlag(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(PENDING_REDIRECT_STORAGE_KEY, String(Date.now()));
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+}
+
+function consumePendingRedirectFlag(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_REDIRECT_STORAGE_KEY);
+    if (!raw) return false;
+    window.sessionStorage.removeItem(PENDING_REDIRECT_STORAGE_KEY);
+    const ts = Number(raw);
+    return Number.isFinite(ts) && Date.now() - ts < 10 * 60 * 1000;
+  } catch {
+    return false;
+  }
+}
+
 export async function signInWithGoogle(): Promise<User> {
+  consumePendingRedirectFlag();
   const result = await signInWithPopup(auth, googleProvider);
   return result.user;
 }
 
 export async function signInWithGoogleRedirect(): Promise<void> {
-  await signInWithRedirect(auth, googleProvider);
+  setPendingRedirectFlag();
+  try {
+    await signInWithRedirect(auth, googleProvider);
+  } catch (err) {
+    consumePendingRedirectFlag();
+    throw err;
+  }
 }
 
 export async function consumeGoogleRedirectResult(): Promise<User | null> {
+  const hadPendingRedirect = consumePendingRedirectFlag();
   const result = await getRedirectResult(auth);
   const credential = result ? GoogleAuthProvider.credentialFromResult(result) : null;
   if (credential?.accessToken && result?.user?.email) {
     cachedDriveAccessToken = credential.accessToken;
     cachedDriveAccountEmail = result.user.email;
   }
-  return result?.user ?? null;
+  if (result?.user) {
+    return result.user;
+  }
+  if (hadPendingRedirect && !auth.currentUser) {
+    const droppedErr = new Error(
+      'Browser membatasi penyimpanan sesi redirect lintas domain sebelum akun sempat tersimpan.'
+    ) as Error & { code: string };
+    droppedErr.code = 'auth/redirect-session-dropped';
+    throw droppedErr;
+  }
+  return null;
 }
 
 export async function connectGoogleDriveSession(options?: {
@@ -191,16 +273,13 @@ export function clearDriveSessionToken(): void {
   cachedDriveAccountEmail = null;
 }
 
-export function formatAuthErrorMessage(err: unknown): {
-  code: string;
-  message: string;
-  canOfferRedirect: boolean;
-} {
+export function formatAuthErrorMessage(err: unknown): AuthErrorInfo {
   const code =
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: unknown }).code || '')
       : '';
   const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  const sameOriginAuth = isSameOriginAuthHost();
 
   switch (code) {
     case 'auth/unauthorized-domain':
@@ -209,28 +288,36 @@ export function formatAuthErrorMessage(err: unknown): {
         message: `Domain "${host}" belum terdaftar di Firebase Authentication → Settings → Authorized domains. Tambahkan domain ini di Firebase Console terlebih dahulu agar jendela pilih akun Google dapat terbuka.`,
         canOfferRedirect: false,
       };
+    case 'auth/redirect-session-dropped':
+      return {
+        code,
+        message: `Login via pengalihan halaman tidak tersimpan di "${host}" karena pembatasan cookie/penyimpanan lintas domain oleh browser. Silakan gunakan tombol "Sign in with Google" (popup) di atas dan izinkan jendela popup jika diminta.`,
+        canOfferRedirect: false,
+      };
     case 'auth/popup-blocked':
       return {
         code,
-        message:
-          'Browser memblokir jendela popup pilih akun Google. Izinkan popup untuk situs ini atau gunakan tombol "Masuk via Pengalihan Halaman" di bawah.',
-        canOfferRedirect: true,
+        message: sameOriginAuth
+          ? 'Browser memblokir jendela popup pilih akun Google. Izinkan popup untuk situs ini atau gunakan tombol "Masuk via Pengalihan Halaman" di bawah.'
+          : 'Browser memblokir jendela popup pilih akun Google. Izinkan popup di ikon bilah alamat browser untuk situs ini, lalu klik "Sign in with Google" lagi.',
+        canOfferRedirect: sameOriginAuth,
       };
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
       return {
         code,
         message:
-          'Jendela login Google tertutup sebelum proses masuk selesai. Jika tab akun langsung menutup otomatis, coba izinkan popup/cookie pihak ketiga atau gunakan tombol "Masuk via Pengalihan Halaman" di bawah.',
-        canOfferRedirect: true,
+          'Jendela popup login Google tertutup sebelum proses masuk selesai. Klik "Sign in with Google" lagi dan selesaikan pilihan akun di jendela popup.',
+        canOfferRedirect: false,
       };
     case 'auth/operation-not-supported-in-this-environment':
     case 'auth/web-storage-unsupported':
       return {
         code,
-        message:
-          'Lingkungan browser saat ini membatasi jendela popup login. Gunakan tombol "Masuk via Pengalihan Halaman" di bawah atau buka halaman portal langsung di tab browser utama.',
-        canOfferRedirect: true,
+        message: sameOriginAuth
+          ? 'Lingkungan browser saat ini membatasi jendela popup login. Gunakan tombol "Masuk via Pengalihan Halaman" di bawah atau buka halaman ini langsung di tab browser utama.'
+          : 'Lingkungan browser saat ini membatasi jendela popup login. Buka halaman ini langsung di tab browser utama (Chrome/Edge/Safari) lalu klik "Sign in with Google".',
+        canOfferRedirect: sameOriginAuth,
       };
     case 'auth/network-request-failed':
       return {
@@ -244,13 +331,14 @@ export function formatAuthErrorMessage(err: unknown): {
         message:
           err instanceof Error && err.message
             ? `Login Google gagal (${code || 'unknown'}): ${err.message}`
-            : 'Login Google gagal dijalankan. Silakan coba lagi atau gunakan metode pengalihan halaman.',
-        canOfferRedirect: true,
+            : 'Login Google gagal dijalankan. Silakan klik "Sign in with Google" lagi.',
+        canOfferRedirect: false,
       };
   }
 }
 
 export async function signOutAdmin(): Promise<void> {
+  consumePendingRedirectFlag();
   cachedDriveAccessToken = null;
   cachedDriveAccountEmail = null;
   await signOut(auth);
