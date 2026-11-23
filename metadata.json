@@ -1,0 +1,8 @@
+{
+  "name": "WiyataxLMS",
+  "description": "Platform SaaS LMS dan Self Hosting, moodle x siakadcloud ultimate/pro version.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

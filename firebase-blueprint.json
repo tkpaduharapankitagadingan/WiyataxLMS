@@ -1,0 +1,960 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized bootstrap administrator account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "UserRoleAssignment": {
+      "title": "UserRoleAssignment",
+      "description": "Dynamic 5-tier RBAC user account managed by school admin via CMS UI.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "teacher", "staff", "parent", "student"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "classGroup": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "linkedStudentName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "status", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "AccessCode": {
+      "title": "AccessCode",
+      "description": "Google Classroom-style unique access code for parent and student dual login.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["parent", "student"]
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "classGroup": {
+          "type": "string",
+          "enum": ["Kelompok A", "Kelompok B"]
+        },
+        "reportId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "role", "studentName", "classGroup", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "School news announcement or educational parenting blog article with WYSIWYG HTML/text format.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["news", "blog"]
+        },
+        "format": {
+          "type": "string",
+          "enum": ["text", "html"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "excerpt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 420
+        },
+        "content": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 45000
+        },
+        "coverImage": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "attachments": {
+          "type": "array"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "readMinutes": {
+          "type": "number"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "slug",
+        "category",
+        "excerpt",
+        "content",
+        "authorName",
+        "readMinutes",
+        "featured",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HelpArticle": {
+      "title": "HelpArticle",
+      "description": "Parent help center FAQ and step-by-step school guide.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": [
+            "Pendaftaran PPDB",
+            "Jadwal & Seragam",
+            "Administrasi & Biaya",
+            "Kegiatan & Keamanan Anak"
+          ]
+        },
+        "question": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 220
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 300
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 6000
+        },
+        "steps": {
+          "type": "array"
+        },
+        "order": {
+          "type": "number"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "category",
+        "question",
+        "summary",
+        "answer",
+        "steps",
+        "order",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Institutional director, faculty, and educator profile for WiyataxLMS.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "qualification": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 800
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "order": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "role",
+        "qualification",
+        "bio",
+        "order",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "School activity photo and documentary caption.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Kegiatan Belajar",
+            "Lomba & Prestasi",
+            "Pentas Seni",
+            "Lingkungan Sekolah"
+          ]
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "eventDate": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "order": {
+          "type": "number"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "caption",
+        "category",
+        "imageUrl",
+        "eventDate",
+        "order",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PpdbRegistration": {
+      "title": "PpdbRegistration",
+      "description": "Online new student registration submission.",
+      "type": "object",
+      "properties": {
+        "registrationCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "childName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "birthPlace": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "birthDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9\\-]+$"
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["Laki-laki", "Perempuan"]
+        },
+        "programGroup": {
+          "type": "string",
+          "enum": ["Kelompok A (4-5 Tahun)", "Kelompok B (5-6 Tahun)"]
+        },
+        "parentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "phoneWhatsApp": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-\\s]+$"
+        },
+        "address": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 350
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Menunggu Verifikasi", "Terverifikasi", "Diterima"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "registrationCode",
+        "childName",
+        "nickname",
+        "birthPlace",
+        "birthDate",
+        "gender",
+        "programGroup",
+        "parentName",
+        "phoneWhatsApp",
+        "address",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Public school institutional profile and operational settings.",
+      "type": "object",
+      "properties": {
+        "schoolName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "npsn": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16
+        },
+        "accreditation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "curriculum": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100
+        },
+        "address": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 260
+        },
+        "academicYear": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "ppdbOpen": {
+          "type": "boolean"
+        },
+        "operatingHours": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 24
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 140
+        },
+        "mapsUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 300
+        },
+        "principalName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "principalWelcome": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 2500
+        },
+        "vision": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500
+        },
+        "mission": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "schoolName",
+        "npsn",
+        "accreditation",
+        "curriculum",
+        "address",
+        "academicYear",
+        "ppdbOpen",
+        "operatingHours",
+        "whatsappNumber",
+        "email",
+        "mapsUrl",
+        "principalName",
+        "principalWelcome",
+        "vision",
+        "mission",
+        "updatedAt"
+      ]
+    },
+    "ThemeConfig": {
+      "title": "ThemeConfig",
+      "description": "Root homepage appearance, visual tokens, sanitized CSS, XML theme config, CDN gateway, and Drive backup settings.",
+      "type": "object",
+      "properties": {
+        "heroBadge": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "heroHeadline": { "type": "string", "minLength": 5, "maxLength": 220 },
+        "heroSubtitle": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "heroCtaLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "heroBannerUrl": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "heroBannerCaption": { "type": "string", "maxLength": 260 },
+        "primaryColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "accentColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "bgColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "surfaceColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "fontDisplay": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "fontBody": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "layoutOrder": { "type": "array" },
+        "customCss": { "type": "string", "maxLength": 20000 },
+        "themeXml": { "type": "string", "maxLength": 25000 },
+        "cdnConfig": { "type": "object" },
+        "backupConfig": { "type": "object" },
+        "updatedBy": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "heroHeadline",
+        "heroSubtitle",
+        "heroBannerUrl",
+        "primaryColor",
+        "accentColor",
+        "bgColor",
+        "surfaceColor",
+        "layoutOrder",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Uploaded multimedia or document file across Firebase Storage, Cloudinary/S3, or Google Drive CDN.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "mimeType": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "sizeBytes": { "type": "number" },
+        "provider": { "type": "string", "enum": ["firebase", "cloudinary", "s3", "google_drive", "external"] },
+        "url": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "cdnUrl": { "type": "string", "maxLength": 1500 },
+        "driveFileId": { "type": "string", "maxLength": 200 },
+        "workspaceAccountEmail": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "isPublicDownload": { "type": "boolean" },
+        "uploadedBy": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "fileName",
+        "mimeType",
+        "sizeBytes",
+        "provider",
+        "url",
+        "category",
+        "isPublicDownload",
+        "uploadedBy",
+        "createdAt"
+      ]
+    },
+    "SchoolEvent": {
+      "title": "SchoolEvent",
+      "description": "Academic calendar and school activity schedule item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "eventDate": { "type": "string", "minLength": 8, "maxLength": 24, "pattern": "^[0-9\\-]+$" },
+        "endDate": { "type": "string", "maxLength": 24 },
+        "category": { "type": "string", "enum": ["Akademik", "Kegiatan Anak", "Parenting", "Libur Sekolah"] },
+        "location": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "audience": { "type": "string", "enum": ["Semua", "Kelompok A", "Kelompok B", "Wali Murid"] },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "eventDate", "category", "location", "description", "audience", "published", "createdAt", "updatedAt"]
+    },
+    "StudentReport": {
+      "title": "StudentReport",
+      "description": "Student progress report & attendance record protected by role and parent links.",
+      "type": "object",
+      "properties": {
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "classGroup": { "type": "string", "enum": ["Kelompok A", "Kelompok B"] },
+        "semester": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "parentEmails": { "type": "array" },
+        "studentEmail": { "type": "string", "maxLength": 160 },
+        "accessCode": { "type": "string", "maxLength": 32 },
+        "attendance": { "type": "object" },
+        "assessments": { "type": "object" },
+        "teacherNotes": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "updatedBy": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentName",
+        "classGroup",
+        "semester",
+        "academicYear",
+        "parentEmails",
+        "attendance",
+        "assessments",
+        "teacherNotes",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortalPass": {
+      "title": "PortalPass",
+      "description": "Keyed read-only student report summary accessible only by possessing high-entropy access code.",
+      "type": "object",
+      "properties": {
+        "accessCode": { "type": "string", "minLength": 8, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "role": { "type": "string", "enum": ["parent", "student"] },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "classGroup": { "type": "string", "enum": ["Kelompok A", "Kelompok B"] },
+        "semester": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "attendance": { "type": "object" },
+        "assessments": { "type": "object" },
+        "teacherNotes": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "accessCode",
+        "role",
+        "studentName",
+        "classGroup",
+        "semester",
+        "academicYear",
+        "attendance",
+        "assessments",
+        "teacherNotes",
+        "active",
+        "updatedAt"
+      ]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Parent/visitor support inquiry ticket with reply thread.",
+      "type": "object",
+      "properties": {
+        "ticketCode": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "requesterName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "requesterContact": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "requesterEmail": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "enum": ["PPDB & Pendaftaran", "Akademik & Rapor", "Teknis Akun & Portal", "Administrasi & Umum"] },
+        "subject": { "type": "string", "minLength": 4, "maxLength": 180 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ticketCode",
+        "requesterName",
+        "requesterContact",
+        "category",
+        "subject",
+        "status",
+        "messages",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApiKeyRecord": {
+      "title": "ApiKeyRecord",
+      "description": "Admin-managed Public API key metadata.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "keyPrefix": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "keyHash": { "type": "string", "minLength": 32, "maxLength": 128, "pattern": "^[a-f0-9]+$" },
+        "permissions": { "type": "array" },
+        "rateLimitPerMin": { "type": "number" },
+        "active": { "type": "boolean" },
+        "usageCount": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "keyPrefix", "keyHash", "permissions", "rateLimitPerMin", "active", "usageCount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ApiKeyHashLookup": {
+      "title": "ApiKeyHashLookup",
+      "description": "Keyed hash verification doc for serverless Public API validation without listing.",
+      "type": "object",
+      "properties": {
+        "keyHash": { "type": "string", "minLength": 32, "maxLength": 128, "pattern": "^[a-f0-9]+$" },
+        "keyPrefix": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "permissions": { "type": "array" },
+        "rateLimitPerMin": { "type": "number" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["keyHash", "keyPrefix", "permissions", "rateLimitPerMin", "active", "updatedAt"]
+    },
+    "WebhookConfig": {
+      "title": "WebhookConfig",
+      "description": "Outbound webhook endpoint configuration managed by admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "targetUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "events": { "type": "array" },
+        "active": { "type": "boolean" },
+        "deliveryCount": { "type": "number" },
+        "lastStatus": { "type": "string", "maxLength": 60 },
+        "lastTriggeredAt": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "targetUrl", "events", "active", "deliveryCount", "createdAt", "updatedAt"]
+    },
+    "SiteStats": {
+      "title": "SiteStats",
+      "description": "Real visitor counter stats for public display and analytics.",
+      "type": "object",
+      "properties": {
+        "totalVisits": { "type": "number" },
+        "todayVisits": { "type": "number" },
+        "lastDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalVisits", "todayVisits", "lastDate", "updatedAt"]
+    },
+    "UptimeCheck": {
+      "title": "UptimeCheck",
+      "description": "Server endpoint uptime probe log.",
+      "type": "object",
+      "properties": {
+        "endpoint": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "status": { "type": "string", "enum": ["up", "degraded", "down"] },
+        "statusCode": { "type": "number" },
+        "latencyMs": { "type": "number" },
+        "checkedBy": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["endpoint", "status", "statusCode", "latencyMs", "checkedBy", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin/staff activity audit log.",
+      "type": "object",
+      "properties": {
+        "actorEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "actorRole": { "type": "string", "enum": ["admin", "teacher", "staff"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "targetCollection": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorEmail", "actorRole", "action", "targetCollection", "targetId", "summary", "createdAt"]
+    },
+    "BackupJob": {
+      "title": "BackupJob",
+      "description": "Manual or scheduled Google Drive / JSON backup execution log.",
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["full", "partial", "incremental", "text_code", "media"] },
+        "destination": { "type": "string", "enum": ["google_drive", "json_download"] },
+        "driveFileId": { "type": "string", "maxLength": 200 },
+        "driveAccountEmail": { "type": "string", "maxLength": 160 },
+        "fileName": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "itemCount": { "type": "number" },
+        "byteSize": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed", "failed", "scheduled"] },
+        "triggeredBy": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mode", "destination", "fileName", "itemCount", "byteSize", "status", "triggeredBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized bootstrap administrator registry."
+    },
+    "/user_roles/{userEmail}": {
+      "schema": { "$ref": "#/entities/UserRoleAssignment" },
+      "description": "Dynamic 5-role RBAC directory managed by school admin."
+    },
+    "/access_codes/{codeId}": {
+      "schema": { "$ref": "#/entities/AccessCode" },
+      "description": "Unique student/parent access codes for dual login."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Institutional news announcements and educational blog posts."
+    },
+    "/help_articles/{articleId}": {
+      "schema": { "$ref": "#/entities/HelpArticle" },
+      "description": "Parent help center FAQs and guides."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "School educators and staff profiles."
+    },
+    "/gallery/{galleryId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Documentary photo gallery of school activities."
+    },
+    "/ppdb_registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/PpdbRegistration" },
+      "description": "Online PPDB student registration submissions."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Public school institutional profile and operational settings."
+    },
+    "/theme_configs/{configId}": {
+      "schema": { "$ref": "#/entities/ThemeConfig" },
+      "description": "Homepage appearance, sanitized CSS, XML theme, CDN, and Drive backup config."
+    },
+    "/media_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Uploaded multimedia and document catalog."
+    },
+    "/school_events/{eventId}": {
+      "schema": { "$ref": "#/entities/SchoolEvent" },
+      "description": "School academic and activity calendar events."
+    },
+    "/student_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/StudentReport" },
+      "description": "Student progress reports and attendance logs."
+    },
+    "/portal_passes/{passCode}": {
+      "schema": { "$ref": "#/entities/PortalPass" },
+      "description": "Keyed access-code report summary for parents/students without Google accounts."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support inquiries and multi-turn replies."
+    },
+    "/api_keys/{keyId}": {
+      "schema": { "$ref": "#/entities/ApiKeyRecord" },
+      "description": "Admin-managed Public API key registry."
+    },
+    "/api_key_hashes/{hashId}": {
+      "schema": { "$ref": "#/entities/ApiKeyHashLookup" },
+      "description": "Keyed SHA-256 hash lookup for Public API gateway validation."
+    },
+    "/webhooks/{webhookId}": {
+      "schema": { "$ref": "#/entities/WebhookConfig" },
+      "description": "Outbound webhooks managed by admin."
+    },
+    "/site_stats/{statId}": {
+      "schema": { "$ref": "#/entities/SiteStats" },
+      "description": "Real-time school portal visitor counter."
+    },
+    "/uptime_checks/{checkId}": {
+      "schema": { "$ref": "#/entities/UptimeCheck" },
+      "description": "Real server uptime probe history."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable admin/teacher/staff activity log."
+    },
+    "/backup_jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/BackupJob" },
+      "description": "Google Drive and JSON backup execution logs."
+    }
+  }
+}

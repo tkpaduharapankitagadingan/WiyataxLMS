@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /wp-admin
+Disallow: /api/health
+
+Sitemap: /api/sitemap
