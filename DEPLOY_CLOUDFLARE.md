@@ -98,3 +98,23 @@ Deploy immediately with `npm run cf:deploy`. On `*.workers.dev`, `localhost`, or
 ## 6. Firebase Authentication Authorized Domains
 
 Remember to authorize every production Workers domain, SaaS root domain (`wiyataxlms.cloud`), or custom domain in **Firebase Console → Authentication → Settings → Authorized domains**, and re-run `DeployRules` / `firebase deploy --only firestore:rules` whenever updating `firestore.rules`.
+
+---
+
+## 7. Cloudflare R2 Free-Tier Guard & Overuse Protection
+
+Cloudflare R2 does **not** have a native hard billing cap in the Cloudflare Dashboard (free tier = **10 GB/month storage, 1M Class A ops, 10M Class B ops** on Standard class; excess usage is billed pay-as-you-go). To protect your card from unexpected overage:
+
+1. **Built-in Worker Hard Guard (`wrangler.jsonc` `"vars"`):**
+   - `R2_FREE_TIER_GUARD="true"`
+   - `R2_MAX_STORAGE_BYTES="8589934592"` (8 GiB worker ceiling — 2 GB safety buffer under 10 GB)
+   - `R2_MAX_MONTHLY_CLASS_A="800000"` (stops R2 writes/uploads at 800k ops/month before hitting 1M)
+   - `R2_MAX_UPLOAD_MB="10"` (caps individual uploads at 10 MB)
+   - `caches.default` Edge Cache + `120 req/min` IP rate limiting on `/api/cdn-gateway` & `/r2/*` prevents repeat media views or bots from consuming R2 Class B operations.
+   - Scheduled Cron backups in `backups/scheduled/` automatically prune snapshots beyond the newest **14 files**.
+2. **Cloudflare Dashboard R2 Settings (`wiyataxlms-storage → Settings`):**
+   - Keep **Default Storage Class = `Standard`** (Infrequent Access is not included in the free tier).
+   - Keep **Public Development URL = `disabled`** so traffic goes through the rate-limited & edge-cached Worker (`/r2/*` or `/api/cdn-gateway`).
+   - Under **Object Lifecycle Rules**, add a rule for prefix `backups/scheduled/` → **Delete objects after 30 days**.
+   - Under **Account Home → Notifications**, create a **Billing Usage Alert** (e.g., `$0.50` or `$1`).
+

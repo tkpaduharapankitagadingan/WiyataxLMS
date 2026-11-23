@@ -1,5 +1,23 @@
 import type { WorkerEnv } from './_cfTypes.ts';
-import { getSaaSRootDomains, isSafeR2Key } from './_runtime.ts';
+import { checkEdgeRateLimit, getSaaSRootDomains, isSafeR2Key } from './_runtime.ts';
+
+function getEdgeCache(): {
+  match: (req: Request | string) => Promise<Response | undefined>;
+  put: (req: Request | string, res: Response) => Promise<void>;
+} | null {
+  try {
+    const c = (globalThis as { caches?: { default?: unknown } }).caches?.default;
+    if (c && typeof (c as { match?: unknown }).match === 'function') {
+      return c as {
+        match: (req: Request | string) => Promise<Response | undefined>;
+        put: (req: Request | string, res: Response) => Promise<void>;
+      };
+    }
+  } catch {
+    // Ignore in Node/browser environments without Cloudflare Edge Cache
+  }
+  return null;
+}
 
 const ALLOWED_CDN_HOSTS = [
   'firebasestorage.googleapis.com',
@@ -38,7 +56,7 @@ export async function GET(request: Request, env?: WorkerEnv): Promise<Response> 
   const target = reqUrl.searchParams.get('url')?.trim() || '';
   const infoOnly = reqUrl.searchParams.get('info') === '1';
 
-  // Direct Cloudflare R2 serving path
+  // Direct Cloudflare R2 serving path with Edge Cache + Free-Tier Class B protection
   if (r2Key) {
     if (!isSafeR2Key(r2Key) || !r2Key.startsWith('media/')) {
       return Response.json(
@@ -60,6 +78,31 @@ export async function GET(request: Request, env?: WorkerEnv): Promise<Response> 
         cachePolicy: 'public, max-age=86400, s-maxage=604800',
       });
     }
+
+    const edgeCache = getEdgeCache();
+    const cacheKey = new Request(reqUrl.toString(), { method: 'GET' });
+    if (edgeCache) {
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) {
+        const hitHeaders = new Headers(cached.headers);
+        hitHeaders.set('X-CDN-Gateway', 'wiyataxlms-r2-edge-hit');
+        return new Response(cached.body, { status: cached.status, headers: hitHeaders });
+      }
+    }
+
+    const rl = await checkEdgeRateLimit({
+      request,
+      env,
+      bucket: 'r2-cdn-miss',
+      limit: 120,
+    });
+    if (!rl.allowed) {
+      return Response.json(
+        { error: 'CDN rate limit exceeded to protect R2 free-tier quota.' },
+        { status: 429 }
+      );
+    }
+
     const obj = await env.WIYATAX_R2.get(r2Key);
     if (!obj) {
       return Response.json({ error: 'R2 media object not found.' }, { status: 404 });
@@ -71,8 +114,13 @@ export async function GET(request: Request, env?: WorkerEnv): Promise<Response> 
       'Cache-Control',
       'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'
     );
-    headers.set('X-CDN-Gateway', 'wiyataxlms-r2-edge');
-    return new Response(obj.body, { status: 200, headers });
+    headers.set('X-CDN-Gateway', 'wiyataxlms-r2-edge-miss');
+
+    const response = new Response(obj.body, { status: 200, headers });
+    if (edgeCache) {
+      await edgeCache.put(cacheKey, response.clone()).catch(() => {});
+    }
+    return response;
   }
 
   const resolvedUrl = driveId

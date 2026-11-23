@@ -174,6 +174,160 @@ export async function checkEdgeRateLimit(params: {
   };
 }
 
+// --- Cloudflare R2 Free-Tier Hard Guard (prevents accidental overage billing) ---
+
+export interface R2GuardConfig {
+  enabled: boolean;
+  maxStorageBytes: number;
+  maxMonthlyClassA: number;
+  maxUploadBytes: number;
+}
+
+export interface R2MonthlyUsageState {
+  month: string;
+  approxStorageBytes: number;
+  classACount: number;
+  updatedAt: string;
+}
+
+export function getR2GuardConfig(env?: WorkerEnv): R2GuardConfig {
+  const rawEnabled = getRuntimeEnv('R2_FREE_TIER_GUARD', env).trim().toLowerCase();
+  const enabled = rawEnabled !== 'false' && rawEnabled !== '0';
+
+  const parsedStorage = Number.parseInt(getRuntimeEnv('R2_MAX_STORAGE_BYTES', env), 10);
+  const maxStorageBytes =
+    Number.isFinite(parsedStorage) && parsedStorage > 0
+      ? parsedStorage
+      : 8 * 1024 * 1024 * 1024; // 8 GiB safety ceiling (2 GB buffer under 10 GB free tier)
+
+  const parsedClassA = Number.parseInt(getRuntimeEnv('R2_MAX_MONTHLY_CLASS_A', env), 10);
+  const maxMonthlyClassA =
+    Number.isFinite(parsedClassA) && parsedClassA > 0 ? parsedClassA : 800_000; // 20% buffer under 1M free Class A ops
+
+  const parsedUploadMb = Number.parseInt(getRuntimeEnv('R2_MAX_UPLOAD_MB', env), 10);
+  const maxUploadMb =
+    Number.isFinite(parsedUploadMb) && parsedUploadMb > 0
+      ? Math.min(25, parsedUploadMb)
+      : enabled
+      ? 10
+      : 25;
+
+  return {
+    enabled,
+    maxStorageBytes,
+    maxMonthlyClassA,
+    maxUploadBytes: maxUploadMb * 1024 * 1024,
+  };
+}
+
+function getCurrentUsageMonthKey(): { month: string; kvKey: string } {
+  const month = new Date().toISOString().slice(0, 7); // YYYY-MM
+  return { month, kvKey: `r2:usage:${month}` };
+}
+
+export async function getR2MonthlyUsageState(env?: WorkerEnv): Promise<R2MonthlyUsageState> {
+  const { month, kvKey } = getCurrentUsageMonthKey();
+  const fallback: R2MonthlyUsageState = {
+    month,
+    approxStorageBytes: 0,
+    classACount: 0,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (env?.WIYATAX_KV) {
+    try {
+      const saved = await env.WIYATAX_KV.get<R2MonthlyUsageState>(kvKey, 'json');
+      if (saved && saved.month === month) {
+        return {
+          month,
+          approxStorageBytes: Math.max(0, Number(saved.approxStorageBytes) || 0),
+          classACount: Math.max(0, Number(saved.classACount) || 0),
+          updatedAt: saved.updatedAt || fallback.updatedAt,
+        };
+      }
+    } catch {
+      // Ignore transient KV error
+    }
+  }
+
+  return fallback;
+}
+
+export async function checkAndRecordR2Write(params: {
+  env?: WorkerEnv;
+  deltaBytes: number;
+  classAInc?: number;
+}): Promise<{
+  allowed: boolean;
+  status: number;
+  reason?: string;
+  config: R2GuardConfig;
+  usage: R2MonthlyUsageState;
+}> {
+  const { env, deltaBytes, classAInc = 1 } = params;
+  const config = getR2GuardConfig(env);
+  let state = await getR2MonthlyUsageState(env);
+
+  // Bootstrap actual bucket byte total once per month if KV state is fresh and R2 is bound
+  if (state.classACount === 0 && state.approxStorageBytes === 0 && env?.WIYATAX_R2) {
+    try {
+      const listed = await env.WIYATAX_R2.list({ limit: 500 });
+      const existingBytes = listed.objects.reduce((acc, obj) => acc + (obj.size || 0), 0);
+      state = {
+        ...state,
+        approxStorageBytes: existingBytes,
+        classACount: 1,
+      };
+    } catch {
+      // Ignore list failure
+    }
+  }
+
+  const nextBytes = Math.max(0, state.approxStorageBytes + deltaBytes);
+  const nextClassA = Math.max(0, state.classACount + classAInc);
+
+  if (config.enabled) {
+    if (deltaBytes > 0 && nextBytes > config.maxStorageBytes) {
+      return {
+        allowed: false,
+        status: 507,
+        reason: `R2 Free-Tier Guard: perkiraan penyimpanan (${Math.round(
+          nextBytes / (1024 * 1024)
+        )} MB) mencapai batas aman ${Math.round(
+          config.maxStorageBytes / (1024 * 1024 * 1024)
+        )} GB/bulan.`,
+        config,
+        usage: state,
+      };
+    }
+    if (classAInc > 0 && nextClassA > config.maxMonthlyClassA) {
+      return {
+        allowed: false,
+        status: 429,
+        reason: `R2 Free-Tier Guard: operasi tulis/list bulanan (${nextClassA.toLocaleString()}) mencapai batas aman ${config.maxMonthlyClassA.toLocaleString()} Class A ops/bulan.`,
+        config,
+        usage: state,
+      };
+    }
+  }
+
+  const updated: R2MonthlyUsageState = {
+    month: state.month,
+    approxStorageBytes: nextBytes,
+    classACount: nextClassA,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (env?.WIYATAX_KV) {
+    const { kvKey } = getCurrentUsageMonthKey();
+    await env.WIYATAX_KV.put(kvKey, JSON.stringify(updated), {
+      expirationTtl: 60 * 60 * 24 * 45,
+    }).catch(() => {});
+  }
+
+  return { allowed: true, status: 200, config, usage: updated };
+}
+
 // --- WebCrypto RS256 Firebase ID Token Verifier (Zero firebase-admin bloat) ---
 
 interface GoogleJwk {

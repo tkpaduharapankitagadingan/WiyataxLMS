@@ -1,12 +1,14 @@
 import type { WorkerEnv } from './_cfTypes.ts';
 import {
+  checkAndRecordR2Write,
+  checkEdgeRateLimit,
+  getR2GuardConfig,
+  getR2MonthlyUsageState,
   getRuntimeEnv,
   isSafeR2Key,
   normalizeHostname,
   verifyFirebaseStaffToken,
 } from './_runtime.ts';
-
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB worker payload guard
 
 function sanitizeSegment(raw: string, fallback = 'default'): string {
   const clean = raw
@@ -16,6 +18,24 @@ function sanitizeSegment(raw: string, fallback = 'default'): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 64);
   return clean || fallback;
+}
+
+function getEdgeCache(): {
+  match: (req: Request | string) => Promise<Response | undefined>;
+  put: (req: Request | string, res: Response) => Promise<void>;
+} | null {
+  try {
+    const c = (globalThis as { caches?: { default?: unknown } }).caches?.default;
+    if (c && typeof (c as { match?: unknown }).match === 'function') {
+      return c as {
+        match: (req: Request | string) => Promise<Response | undefined>;
+        put: (req: Request | string, res: Response) => Promise<void>;
+      };
+    }
+  } catch {
+    // Ignore in Node/browser environments without Cloudflare Edge Cache
+  }
+  return null;
 }
 
 export async function GET(request: Request, env?: WorkerEnv): Promise<Response> {
@@ -38,6 +58,31 @@ export async function GET(request: Request, env?: WorkerEnv): Promise<Response> 
       if (!auth.ok) {
         return Response.json({ error: auth.error }, { status: auth.status });
       }
+    } else {
+      // Serve public media from Cloudflare Edge Cache first to avoid R2 Class B reads
+      const edgeCache = getEdgeCache();
+      const cacheKey = new Request(url.toString(), { method: 'GET' });
+      if (edgeCache) {
+        const cached = await edgeCache.match(cacheKey);
+        if (cached) {
+          const hitHeaders = new Headers(cached.headers);
+          hitHeaders.set('X-R2-Cache', 'HIT');
+          return new Response(cached.body, { status: cached.status, headers: hitHeaders });
+        }
+      }
+
+      const rl = await checkEdgeRateLimit({
+        request,
+        env,
+        bucket: 'r2-read-miss',
+        limit: 120,
+      });
+      if (!rl.allowed) {
+        return Response.json(
+          { error: 'R2 free-tier read rate limit reached. Please retry shortly.' },
+          { status: 429 }
+        );
+      }
     }
 
     const obj = await env.WIYATAX_R2.get(directKey);
@@ -54,7 +99,16 @@ export async function GET(request: Request, env?: WorkerEnv): Promise<Response> 
         ? 'no-store'
         : 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'
     );
-    return new Response(obj.body, { status: 200, headers });
+    headers.set('X-R2-Cache', directKey.startsWith('backups/') ? 'BYPASS' : 'MISS');
+
+    const response = new Response(obj.body, { status: 200, headers });
+    if (!directKey.startsWith('backups/')) {
+      const edgeCache = getEdgeCache();
+      if (edgeCache) {
+        await edgeCache.put(new Request(url.toString(), { method: 'GET' }), response.clone()).catch(() => {});
+      }
+    }
+    return response;
   }
 
   // Listing R2 objects requires authenticated staff/admin
@@ -63,12 +117,35 @@ export async function GET(request: Request, env?: WorkerEnv): Promise<Response> 
     return Response.json({ error: auth.error }, { status: auth.status });
   }
 
+  const guardConfig = getR2GuardConfig(env);
+  const usageState = await getR2MonthlyUsageState(env);
+
   if (!env?.WIYATAX_R2) {
     return Response.json({
       r2Bound: false,
       objects: [],
+      freeTierGuard: {
+        enabled: guardConfig.enabled,
+        maxStorageBytes: guardConfig.maxStorageBytes,
+        maxMonthlyClassA: guardConfig.maxMonthlyClassA,
+        maxUploadBytes: guardConfig.maxUploadBytes,
+        usage: usageState,
+      },
       message:
         'Cloudflare R2 binding (WIYATAX_R2) is only active when running on Cloudflare Workers or `npx wrangler dev`.',
+    });
+  }
+
+  if (url.searchParams.get('usageOnly') === '1') {
+    return Response.json({
+      r2Bound: true,
+      freeTierGuard: {
+        enabled: guardConfig.enabled,
+        maxStorageBytes: guardConfig.maxStorageBytes,
+        maxMonthlyClassA: guardConfig.maxMonthlyClassA,
+        maxUploadBytes: guardConfig.maxUploadBytes,
+        usage: usageState,
+      },
     });
   }
 
@@ -82,6 +159,13 @@ export async function GET(request: Request, env?: WorkerEnv): Promise<Response> 
   return Response.json({
     r2Bound: true,
     prefix: safePrefix,
+    freeTierGuard: {
+      enabled: guardConfig.enabled,
+      maxStorageBytes: guardConfig.maxStorageBytes,
+      maxMonthlyClassA: guardConfig.maxMonthlyClassA,
+      maxUploadBytes: guardConfig.maxUploadBytes,
+      usage: usageState,
+    },
     objects: list.objects.map((o) => ({
       key: o.key,
       size: o.size,
@@ -108,6 +192,7 @@ export async function POST(request: Request, env?: WorkerEnv): Promise<Response>
     );
   }
 
+  const guardConfig = getR2GuardConfig(env);
   const contentType = (request.headers.get('content-type') || '').toLowerCase();
   const r2PublicBase = getRuntimeEnv('R2_PUBLIC_BASE_URL', env).replace(/\/+$/, '');
   const reqHost = normalizeHostname(request.headers.get('host')) || 'default';
@@ -140,16 +225,45 @@ export async function POST(request: Request, env?: WorkerEnv): Promise<Response>
     let payloadBytes: Uint8Array;
     if (typeof body.contentBase64 === 'string' && body.contentBase64.length > 0) {
       const bin = atob(body.contentBase64);
-      if (bin.length > MAX_UPLOAD_BYTES) {
-        return Response.json({ error: 'File exceeds 25 MB limit.' }, { status: 413 });
+      if (bin.length > guardConfig.maxUploadBytes) {
+        return Response.json(
+          {
+            error: `File exceeds ${Math.round(
+              guardConfig.maxUploadBytes / (1024 * 1024)
+            )} MB R2 upload limit.`,
+          },
+          { status: 413 }
+        );
       }
       const arr = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
       payloadBytes = arr;
     } else if (body.jsonPayload !== undefined) {
       payloadBytes = new TextEncoder().encode(JSON.stringify(body.jsonPayload, null, 2));
+      if (payloadBytes.byteLength > guardConfig.maxUploadBytes) {
+        return Response.json(
+          {
+            error: `Payload exceeds ${Math.round(
+              guardConfig.maxUploadBytes / (1024 * 1024)
+            )} MB R2 upload limit.`,
+          },
+          { status: 413 }
+        );
+      }
     } else {
       return Response.json({ error: 'Missing contentBase64 or jsonPayload.' }, { status: 400 });
+    }
+
+    const quotaCheck = await checkAndRecordR2Write({
+      env,
+      deltaBytes: payloadBytes.byteLength,
+      classAInc: 1,
+    });
+    if (!quotaCheck.allowed) {
+      return Response.json(
+        { error: quotaCheck.reason, usage: quotaCheck.usage },
+        { status: quotaCheck.status }
+      );
     }
 
     const mime = (body.mimeType || 'application/octet-stream').slice(0, 120);
@@ -171,6 +285,7 @@ export async function POST(request: Request, env?: WorkerEnv): Promise<Response>
       url: gatewayUrl,
       cdnUrl: publicUrl,
       uploadedBy: auth.email,
+      usage: quotaCheck.usage,
     });
   }
 
@@ -189,8 +304,27 @@ export async function POST(request: Request, env?: WorkerEnv): Promise<Response>
   }
 
   const uploadedFile = fileEntry as File;
-  if (uploadedFile.size > MAX_UPLOAD_BYTES) {
-    return Response.json({ error: 'Uploaded file exceeds 25 MB limit.' }, { status: 413 });
+  if (uploadedFile.size > guardConfig.maxUploadBytes) {
+    return Response.json(
+      {
+        error: `Uploaded file exceeds ${Math.round(
+          guardConfig.maxUploadBytes / (1024 * 1024)
+        )} MB R2 free-tier upload limit.`,
+      },
+      { status: 413 }
+    );
+  }
+
+  const quotaCheck = await checkAndRecordR2Write({
+    env,
+    deltaBytes: uploadedFile.size,
+    classAInc: 1,
+  });
+  if (!quotaCheck.allowed) {
+    return Response.json(
+      { error: quotaCheck.reason, usage: quotaCheck.usage },
+      { status: quotaCheck.status }
+    );
   }
 
   const categorySeg = sanitizeSegment(String(form.get('category') || 'general'), 'general');
@@ -208,7 +342,7 @@ export async function POST(request: Request, env?: WorkerEnv): Promise<Response>
   const putObj = await env.WIYATAX_R2.put(r2Key, bytes, {
     httpMetadata: {
       contentType: mime,
-      cacheControl: 'public, max-age=86400',
+      cacheControl: 'public, max-age=86400, s-maxage=604800',
     },
     customMetadata: {
       uploadedBy: auth.email,
@@ -227,6 +361,7 @@ export async function POST(request: Request, env?: WorkerEnv): Promise<Response>
     url: gatewayUrl,
     cdnUrl,
     uploadedBy: auth.email,
+    usage: quotaCheck.usage,
   });
 }
 
@@ -249,6 +384,16 @@ export async function DELETE(request: Request, env?: WorkerEnv): Promise<Respons
     return Response.json({ error: 'Only admins may delete R2 backups.' }, { status: 403 });
   }
 
+  const existing = await env.WIYATAX_R2.head(key).catch(() => null);
   await env.WIYATAX_R2.delete(key);
+
+  if (existing && existing.size > 0) {
+    await checkAndRecordR2Write({
+      env,
+      deltaBytes: -existing.size,
+      classAInc: 0, // R2 deletes are free!
+    }).catch(() => {});
+  }
+
   return Response.json({ ok: true, deletedKey: key });
 }

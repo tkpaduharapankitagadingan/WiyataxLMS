@@ -1,0 +1,133 @@
+2026-11-23T09:42:24.232Z	Initializing build environment...
+2026-11-23T09:42:28.515Z	Success: Finished initializing build environment
+2026-11-23T09:42:29.137Z	Cloning repository...
+2026-11-23T09:42:30.559Z	Detected the following tools from environment: bun@1.4.4, nodejs@24.22.1
+2026-11-23T09:42:30.561Z	Restoring from dependencies cache
+2026-11-23T09:42:30.563Z	Restoring from build output cache
+2026-11-23T09:42:30.668Z	Installing project dependencies: bun install --frozen-lockfile
+2026-11-23T09:42:30.833Z	bun install v1.4.4 (38afee6c8)
+2026-11-23T09:42:36.041Z	
+2026-11-23T09:42:36.041Z	+ @types/express@4.17.25
+2026-11-23T09:42:36.041Z	+ @types/node@22.20.5
+2026-11-23T09:42:36.041Z	+ @types/react@19.3.0
+2026-11-23T09:42:36.041Z	+ @types/react-dom@19.3.0
+2026-11-23T09:42:36.041Z	+ autoprefixer@10.6.2
+2026-11-23T09:42:36.041Z	+ esbuild@0.25.12
+2026-11-23T09:42:36.041Z	+ tailwindcss@4.3.5
+2026-11-23T09:42:36.041Z	+ tsx@4.23.15
+2026-11-23T09:42:36.041Z	+ typescript@7.0.2
+2026-11-23T09:42:36.041Z	+ vite-plugin-pwa@2.0.0
+2026-11-23T09:42:36.041Z	+ @firebase/eslint-plugin-security-rules@0.0.2
+2026-11-23T09:42:36.041Z	+ @google/genai@3.6.1
+2026-11-23T09:42:36.041Z	+ @tailwindcss/vite@4.3.5
+2026-11-23T09:42:36.042Z	+ @vercel/analytics@2.0.1
+2026-11-23T09:42:36.042Z	+ @vis.gl/react-google-maps@1.10.2
+2026-11-23T09:42:36.042Z	+ @vitejs/plugin-react@6.3.0
+2026-11-23T09:42:36.042Z	+ dotenv@17.4.2
+2026-11-23T09:42:36.042Z	+ eslint@10.15.0
+2026-11-23T09:42:36.042Z	+ express@4.22.3
+2026-11-23T09:42:36.042Z	+ firebase@13.4.0
+2026-11-23T09:42:36.042Z	+ jszip@3.10.2
+2026-11-23T09:42:36.042Z	+ lucide-react@0.546.0
+2026-11-23T09:42:36.042Z	+ motion@12.43.0
+2026-11-23T09:42:36.042Z	+ react@19.3.1
+2026-11-23T09:42:36.042Z	+ react-dom@19.3.1
+2026-11-23T09:42:36.042Z	+ vite@8.3.8
+2026-11-23T09:42:36.042Z	
+2026-11-23T09:42:36.042Z	657 packages installed [5.24s]
+2026-11-23T09:42:36.042Z	
+2026-11-23T09:42:36.042Z	Blocked 2 postinstalls. Run `bun pm untrusted` for details.
+2026-11-23T09:42:36.217Z	Executing user build command: bun run build
+2026-11-23T09:42:36.304Z	$ vite build
+2026-11-23T09:42:36.813Z	vite v8.3.8 building client environment for production...
+2026-11-23T09:42:36.864Z	transforming...
+2026-11-23T09:42:37.344Z	✓ 1726 modules transformed.
+2026-11-23T09:42:37.452Z	rendering chunks...
+2026-11-23T09:42:37.586Z	computing gzip size...
+2026-11-23T09:42:37.600Z	dist/manifest.webmanifest                                             1.42 kB
+2026-11-23T09:42:37.601Z	dist/index.html                                                       4.50 kB │ gzip:   1.58 kB
+2026-11-23T09:42:37.601Z	dist/assets/hero_wiyatax_campus_clean_1795419041578-hm1Az4bG.jpg  1,071.39 kB
+2026-11-23T09:42:37.601Z	dist/assets/index-wQ3_HQ0l.css                                       61.54 kB │ gzip:  10.72 kB
+2026-11-23T09:42:37.601Z	dist/assets/rolldown-runtime-COiEfhsA.js                              1.11 kB │ gzip:   0.62 kB
+2026-11-23T09:42:37.601Z	dist/assets/vendor-icons-B4sU-EDS.js                                 25.23 kB │ gzip:   9.13 kB
+2026-11-23T09:42:37.606Z	dist/assets/vendor-react-CGYOSiKH.js                                209.94 kB │ gzip:  65.69 kB
+2026-11-23T09:42:37.607Z	dist/assets/vendor-9BtCotcA.js                                      258.38 kB │ gzip:  79.19 kB
+2026-11-23T09:42:37.607Z	dist/assets/vendor-firebase-D_0koYif.js                             435.27 kB │ gzip: 130.66 kB
+2026-11-23T09:42:37.607Z	dist/assets/index-B_wI9rFs.js                                       505.46 kB │ gzip: 113.39 kB
+2026-11-23T09:42:37.607Z	
+2026-11-23T09:42:37.607Z	✓ built in 787ms
+2026-11-23T09:42:37.607Z	[plugin builtin:vite-reporter] 
+2026-11-23T09:42:37.608Z	(!) Some chunks are larger than 500 kB after minification. Consider:
+2026-11-23T09:42:37.608Z	- Using dynamic import() to code-split the application
+2026-11-23T09:42:37.608Z	- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-11-23T09:42:37.608Z	- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+2026-11-23T09:42:39.915Z	
+2026-11-23T09:42:39.915Z	PWA v2.0.0
+2026-11-23T09:42:39.915Z	mode      generateSW
+2026-11-23T09:42:39.915Z	precache  32 entries (7638.83 KiB)
+2026-11-23T09:42:39.916Z	files generated
+2026-11-23T09:42:39.916Z	  dist/sw.js
+2026-11-23T09:42:39.916Z	  dist/workbox-835c8c05.js
+2026-11-23T09:42:40.074Z	Success: Build command completed
+2026-11-23T09:42:40.268Z	Executing user deploy command: npx wrangler deploy
+2026-11-23T09:42:41.676Z	npm warn exec The following package was not found and will be installed: wrangler@4.166.0
+2026-11-23T09:42:50.474Z	npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-11-23T09:42:55.893Z	
+2026-11-23T09:42:55.894Z	 ⛅️ wrangler 4.166.0
+2026-11-23T09:42:55.894Z	────────────────────
+2026-11-23T09:42:57.121Z	🌀 Building list of assets...
+2026-11-23T09:42:57.123Z	✨ Read 33 files from the assets directory /opt/buildhome/repo/dist
+2026-11-23T09:42:57.200Z	🌀 Starting asset upload...
+2026-11-23T09:42:58.299Z	🌀 Found 27 new or modified static assets to upload. Proceeding with upload...
+2026-11-23T09:42:58.300Z	+ /robots.txt
+2026-11-23T09:42:58.300Z	+ /assets/rolldown-runtime-COiEfhsA.js
+2026-11-23T09:42:58.300Z	+ /index.html
+2026-11-23T09:42:58.300Z	+ /assets/vendor-icons-B4sU-EDS.js
+2026-11-23T09:42:58.300Z	+ /pwa-192x192.png
+2026-11-23T09:42:58.300Z	+ /pwa-maskable-512x512.png
+2026-11-23T09:42:58.300Z	+ /pwa-512x512.png
+2026-11-23T09:42:58.301Z	+ /assets/index-B_wI9rFs.js
+2026-11-23T09:42:58.302Z	+ /src/assets/images/activity_collaborative_lab_1795419024757.jpg
+2026-11-23T09:42:58.302Z	+ /icon.svg
+2026-11-23T09:42:58.302Z	+ /manifest.webmanifest
+2026-11-23T09:42:58.302Z	+ /favicon.ico
+2026-11-23T09:42:58.302Z	+ /apple-touch-icon.png
+2026-11-23T09:42:58.302Z	+ /assets/index-wQ3_HQ0l.css
+2026-11-23T09:42:58.302Z	+ /assets/aistudio/image_33bb434c.png
+2026-11-23T09:42:58.302Z	+ /assets/vendor-9BtCotcA.js
+2026-11-23T09:42:58.302Z	+ /assets/aistudio/image_f8498023.png
+2026-11-23T09:42:58.302Z	+ /src/assets/images/activity_digital_library_1795419025062.jpg
+2026-11-23T09:42:58.302Z	+ /wiyatax-logo.svg
+2026-11-23T09:42:58.302Z	+ /sw.js
+2026-11-23T09:42:58.302Z	+ /workbox-835c8c05.js
+2026-11-23T09:42:58.302Z	+ /assets/aistudio/Paste_November_19__2026_-_3_46PM_fba11a42
+2026-11-23T09:42:58.302Z	+ /assets/aistudio/image_91d62f4c.png
+2026-11-23T09:42:58.302Z	+ /assets/vendor-react-CGYOSiKH.js
+2026-11-23T09:42:58.302Z	+ /assets/vendor-firebase-D_0koYif.js
+2026-11-23T09:42:58.302Z	+ /src/assets/images/activity_smart_classroom_1795419024072.jpg
+2026-11-23T09:42:58.302Z	+ /src/assets/images/hero_wiyatax_campus_clean_1795419041578.jpg
+2026-11-23T09:42:59.578Z	Uploaded 9 of 27 assets
+2026-11-23T09:42:59.768Z	Uploaded 18 of 27 assets
+2026-11-23T09:43:00.013Z	Uploaded 27 of 27 assets
+2026-11-23T09:43:00.013Z	✨ Success! Uploaded 27 files (1 already uploaded) (1.71 sec)
+2026-11-23T09:43:00.013Z	
+2026-11-23T09:43:00.052Z	Total Upload: 1151.24 KiB / gzip: 162.01 KiB
+2026-11-23T09:43:00.931Z	Your Worker has access to the following bindings:
+2026-11-23T09:43:00.931Z	Binding                                                                 Resource                  
+2026-11-23T09:43:00.931Z	env.WIYATAX_KV (REPLACE_WITH_KV_NAMESPACE_ID)                           KV Namespace              
+2026-11-23T09:43:00.931Z	env.WIYATAX_R2 (wiyataxlms-storage)                                     R2 Bucket                 
+2026-11-23T09:43:00.932Z	env.ASSETS                                                              Assets                    
+2026-11-23T09:43:00.932Z	env.SAAS_ROOT_DOMAINS ("wiyataxlms.cloud,wiyatax.edu.id,siaka...")      Environment Variable      
+2026-11-23T09:43:00.932Z	
+2026-11-23T09:43:00.933Z	
+2026-11-23T09:43:00.933Z	Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+2026-11-23T09:43:00.934Z	
+2026-11-23T09:43:01.008Z	✘ [ERROR] A request to the Cloudflare API (/accounts/3675a7a5e4752b202c948cdc7a168efe/workers/scripts/wiyataxlms/versions) failed.
+2026-11-23T09:43:01.008Z	
+2026-11-23T09:43:01.008Z	  KV namespace 'REPLACE_WITH_KV_NAMESPACE_ID' is not valid. Please verify the namespace_id in your configuration. [code: 10042]
+2026-11-23T09:43:01.008Z	  
+2026-11-23T09:43:01.009Z	  If you think this is a bug, please open an issue at: https://github.com/cloudflare/workers-sdk/issues/new/choose
+2026-11-23T09:43:01.009Z	
+2026-11-23T09:43:01.009Z	
+2026-11-23T09:43:01.026Z	🪵  Logs were written to "/opt/buildhome/.config/.wrangler/logs/wrangler-2026-11-23_09-42-55_675.log"
+2026-11-23T09:43:01.154Z	Failed: error occurred while running deploy command

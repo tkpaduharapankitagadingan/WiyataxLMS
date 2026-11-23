@@ -18,14 +18,16 @@
     ]
   },
   "vars": {
-    "SAAS_ROOT_DOMAINS": "wiyataxlms.cloud,wiyatax.edu.id,siakad-cloud.app"
+    "SAAS_ROOT_DOMAINS": "wiyataxlms.cloud,wiyatax.edu.id,siakad-cloud.app",
+    "R2_FREE_TIER_GUARD": "true",
+    "R2_MAX_STORAGE_BYTES": "8589934592",
+    "R2_MAX_MONTHLY_CLASS_A": "800000",
+    "R2_MAX_UPLOAD_MB": "10"
   },
-  // Create KV namespace with: npx wrangler kv namespace create WIYATAX_KV
-  // Then replace the placeholder IDs below before production deploy.
   "kv_namespaces": [
     {
       "binding": "WIYATAX_KV",
-      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+      "id": "3a52a01c1a0c4be19da943e5d10da9f8"
     }
   ],
   // Create R2 bucket with: npx wrangler r2 bucket create wiyataxlms-storage

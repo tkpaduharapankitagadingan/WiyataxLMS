@@ -1,10 +1,13 @@
 import type { WorkerEnv } from './_cfTypes.ts';
 import {
+  checkAndRecordR2Write,
   getFirebaseTargets,
   getRuntimeEnv,
   isSafeR2Key,
   verifyFirebaseStaffToken,
 } from './_runtime.ts';
+
+const MAX_RETAINED_CRON_BACKUPS = 14;
 
 export interface CronBackupSummary {
   schemaVersion: string;
@@ -16,6 +19,7 @@ export interface CronBackupSummary {
   totalItems: number;
   r2Stored: boolean;
   r2ObjectKey?: string;
+  r2GuardSkippedReason?: string;
   collections: Record<string, unknown>;
 }
 
@@ -86,6 +90,17 @@ export async function runCronBackupSnapshot(params: {
     const r2Key = `backups/scheduled/wiyataxlms-cron-${safeMode}-${stamp}.json`;
     if (isSafeR2Key(r2Key)) {
       const jsonBytes = new TextEncoder().encode(JSON.stringify(snapshot, null, 2));
+      const quotaCheck = await checkAndRecordR2Write({
+        env,
+        deltaBytes: jsonBytes.byteLength,
+        classAInc: 2, // 1 put + 1 list for retention pruning
+      });
+
+      if (!quotaCheck.allowed) {
+        snapshot.r2GuardSkippedReason = quotaCheck.reason;
+        return snapshot;
+      }
+
       await env.WIYATAX_R2.put(r2Key, jsonBytes.buffer as ArrayBuffer, {
         httpMetadata: { contentType: 'application/json; charset=utf-8' },
         customMetadata: {
@@ -95,6 +110,33 @@ export async function runCronBackupSnapshot(params: {
       });
       snapshot.r2Stored = true;
       snapshot.r2ObjectKey = r2Key;
+
+      // Keep only the newest MAX_RETAINED_CRON_BACKUPS scheduled snapshots to stay inside R2 free tier
+      try {
+        const listed = await env.WIYATAX_R2.list({ prefix: 'backups/scheduled/', limit: 60 });
+        if (listed.objects.length > MAX_RETAINED_CRON_BACKUPS) {
+          const sorted = [...listed.objects].sort((a, b) => {
+            const ta = a.uploaded instanceof Date ? a.uploaded.getTime() : 0;
+            const tb = b.uploaded instanceof Date ? b.uploaded.getTime() : 0;
+            return tb - ta;
+          });
+          const stale = sorted.slice(MAX_RETAINED_CRON_BACKUPS);
+          const staleKeys = stale.map((o) => o.key);
+          const freedBytes = stale.reduce((acc, o) => acc + (o.size || 0), 0);
+          if (staleKeys.length > 0) {
+            await env.WIYATAX_R2.delete(staleKeys);
+            if (freedBytes > 0) {
+              await checkAndRecordR2Write({
+                env,
+                deltaBytes: -freedBytes,
+                classAInc: 0,
+              }).catch(() => {});
+            }
+          }
+        }
+      } catch {
+        // Non-blocking cleanup
+      }
 
       if (env.WIYATAX_KV) {
         await env.WIYATAX_KV.put(
