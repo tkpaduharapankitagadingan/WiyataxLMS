@@ -1,26 +1,43 @@
 import { useState } from 'react';
-import { Lock, Menu, UserCheck, X } from 'lucide-react';
-import type { RouteView, SiteSettings } from '../types.ts';
+import type { User } from 'firebase/auth';
+import { Lock, Menu, MessageCircle, UserCheck, X } from 'lucide-react';
+import type { FeatureFlagsConfig, RouteView, SiteSettings } from '../types.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
+import { NotificationBell } from './NotificationBell.tsx';
 import { useDemo } from '../contexts/DemoContext.tsx';
 
 interface HeaderProps {
   currentView: RouteView;
   settings: SiteSettings;
-  onNavigate: (view: RouteView) => void;
+  featureFlags: FeatureFlagsConfig;
+  user?: User | null;
+  onNavigate: (
+    view: RouteView,
+    opts?: { courseId?: string; creatorUsername?: string; creatorArticleSlug?: string }
+  ) => void;
 }
 
-export function Header({ currentView, settings, onNavigate }: HeaderProps) {
+export function Header({
+  currentView,
+  settings,
+  featureFlags,
+  user,
+  onNavigate,
+}: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { t } = useDemo();
 
   const navItems: { id: RouteView; label: string }[] = [
     { id: 'home', label: t('Beranda', 'Home') },
     { id: 'profile', label: t('Profil', 'Profile') },
+    ...(featureFlags.virtualClass ? [{ id: 'class' as RouteView, label: t('Kelas', 'Class') }] : []),
     { id: 'news', label: t('Berita & Blog', 'News & Blog') },
-    { id: 'calendar', label: t('Kalender', 'Calendar') },
-    { id: 'help', label: t('Bantuan', 'Help') },
-    { id: 'portal', label: t('Portal Siswa', 'Portal') },
+    ...(featureFlags.opacLibrary
+      ? [{ id: 'opac' as RouteView, label: t('OPAC', 'OPAC') }]
+      : featureFlags.openDirectory
+        ? [{ id: 'directory' as RouteView, label: t('Direktori', 'Directory') }]
+        : [{ id: 'help' as RouteView, label: t('Bantuan', 'Help') }]),
+    { id: 'portal', label: t('Portal', 'Portal') },
   ];
 
   const handleSelect = (view: RouteView) => {
@@ -43,7 +60,7 @@ export function Header({ currentView, settings, onNavigate }: HeaderProps) {
             className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0"
           />
           <span className="flex flex-col">
-            <span className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-none truncate max-w-[190px] sm:max-w-[230px]">
+            <span className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-none truncate max-w-[180px] sm:max-w-[220px]">
               {settings.schoolName}
             </span>
             <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 tracking-wide mt-0.5">
@@ -76,8 +93,9 @@ export function Header({ currentView, settings, onNavigate }: HeaderProps) {
           })}
         </nav>
 
-        {/* Zone 3: PWA Install + Primary CTA (and compact mobile menu button) */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Zone 3: Notification Bell + PWA Install + Primary CTA */}
+        <div className="flex items-center gap-2 shrink-0">
+          <NotificationBell userEmail={user?.email} onNavigate={onNavigate} />
           <PWAInstallButton variant="header" />
           <button
             type="button"
@@ -105,14 +123,22 @@ export function Header({ currentView, settings, onNavigate }: HeaderProps) {
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
         <div className="lg:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-4 space-y-1.5">
-          {navItems.map((item) => {
+          {[
+            ...navItems,
+            ...(featureFlags.multiRoleChat ? [{ id: 'chat' as RouteView, label: t('Chat Multi-Peran', 'Multi-Role Chat') }] : []),
+            ...(featureFlags.creatorPages ? [{ id: 'creator' as RouteView, label: t('Karya Siswa (/u)', 'Student Blogs (/u)') }] : []),
+            ...(featureFlags.openDirectory ? [{ id: 'directory' as RouteView, label: t('Direktori Terbuka', 'Open Directory') }] : []),
+            ...(featureFlags.journalRepo ? [{ id: 'journal' as RouteView, label: t('Jurnal & Repositori', 'Journals & Repo') }] : []),
+            { id: 'calendar' as RouteView, label: t('Kalender Akademik', 'Calendar') },
+            { id: 'help' as RouteView, label: t('Pusat Bantuan', 'Help Center') },
+          ].map((item) => {
             const isActive = currentView === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleSelect(item.id)}
-                className={`w-full text-left px-3 py-3 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold'
                     : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -123,14 +149,21 @@ export function Header({ currentView, settings, onNavigate }: HeaderProps) {
             );
           })}
 
+          {featureFlags.multiRoleChat && (
+            <button
+              type="button"
+              onClick={() => handleSelect('chat')}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <MessageCircle className="w-4 h-4" aria-hidden="true" />
+              {t('Ruang Chat Lintas Peran', 'Multi-Role Chat')}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => handleSelect('portal')}
-            className={`w-full text-left px-3 py-3 rounded-lg text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer ${
-              currentView === 'portal'
-                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
+            className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
             <UserCheck className="w-4 h-4" aria-hidden="true" />
             {t('Rapor & Portal Siswa / Wali', 'Student & Guardian Portal')}
@@ -139,11 +172,7 @@ export function Header({ currentView, settings, onNavigate }: HeaderProps) {
           <button
             type="button"
             onClick={() => handleSelect('admin')}
-            className={`w-full text-left px-3 py-3 rounded-lg text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer ${
-              currentView === 'admin'
-                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
+            className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
             <Lock className="w-4 h-4" aria-hidden="true" />
             {t('Admin CMS & Theme Studio', 'Admin CMS & Theme Studio')}

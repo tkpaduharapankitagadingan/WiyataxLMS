@@ -72,7 +72,7 @@ export function PortalView({
   const [isDemoPreviewSession, setIsDemoPreviewSession] = useState(false);
 
   useEffect(() => {
-    if (!user?.email || !user.emailVerified) {
+    if (!user?.email || !user.emailVerified || !userRole || userRole === 'public') {
       setGoogleReports([]);
       return;
     }
@@ -98,7 +98,7 @@ export function PortalView({
       unsubParent();
       unsubStudent();
     };
-  }, [user]);
+  }, [user, userRole]);
 
   const handleGoogleLogin = async () => {
     setAuthLoading(true);
@@ -263,6 +263,15 @@ export function PortalView({
                 className="px-4 py-2 bg-[var(--school-primary,#4F46E5)] text-white text-xs font-semibold rounded-lg cursor-pointer"
               >
                 {t('Buka Panel CMS Pengelola', 'Open Admin CMS')}
+              </button>
+            )}
+            {userRole && userRole !== 'public' && (
+              <button
+                type="button"
+                onClick={() => onNavigate('class')}
+                className="px-4 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs font-semibold rounded-lg hover:border-[var(--school-primary,#4F46E5)] cursor-pointer"
+              >
+                {t('Buka Virtual Class', 'Open Virtual Class')}
               </button>
             )}
             <button
@@ -437,7 +446,22 @@ export function PortalView({
               {t('Rapor Perkembangan & Rekap Kehadiran', 'Progress Report & Attendance Summary')}
             </h2>
 
-            {activePass ? (
+            {user && !activeCodeDoc && !roleResolving && userRole === 'public' ? (
+              <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-6 space-y-3 text-sm text-amber-950 dark:text-amber-100">
+                <p className="font-semibold">
+                  {t(
+                    'Akun Anda saat ini berstatus Pengunjung / Pendaftar (PUBLIC).',
+                    'Your Google account is currently registered with a Visitor / Applicant (PUBLIC) role.'
+                  )}
+                </p>
+                <p className="text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
+                  {t(
+                    'Akun PUBLIC dapat berkomentar di Berita & Karya Siswa, membuka Direktori Khusus Login, serta menjelajahi Katalog OPAC & Jurnal/Repository, namun belum terhubung ke data rapor internal siswa. Hubungi pengelola untuk menautkan peran siswa/wali, atau keluar lalu masuk menggunakan Kode Akses Siswa.',
+                    'PUBLIC accounts can comment on News & Student Articles, view Logged-in Directory entries, and browse OPAC & Journals, but do not have access to private student records. Ask an administrator to assign your student/guardian role, or sign out and use a Student Access Code.'
+                  )}
+                </p>
+              </div>
+            ) : activePass ? (
               <ReportCardDisplay
                 studentName={activePass.studentName}
                 classGroup={

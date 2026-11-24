@@ -87,6 +87,8 @@ export interface WorkerEnv {
   FIREBASE_DATABASE_ID?: string;
   SAAS_ROOT_DOMAINS?: string;
   R2_PUBLIC_BASE_URL?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
   VITE_GOOGLE_MAPS_API_KEY?: string;
   [key: string]: unknown;
 }

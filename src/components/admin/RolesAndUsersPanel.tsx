@@ -17,7 +17,7 @@ interface RolesAndUsersPanelProps {
   onToast: (type: 'ok' | 'err', text: string) => void;
 }
 
-const ROLE_ORDER: UserRole[] = ['student', 'parent', 'staff', 'teacher', 'admin'];
+const ROLE_ORDER: UserRole[] = ['public', 'student', 'parent', 'staff', 'teacher', 'admin'];
 
 export function RolesAndUsersPanel({
   actorEmail,
@@ -47,6 +47,7 @@ export function RolesAndUsersPanel({
     staff: t('Staf Administrasi (TU)', 'Administration Staff'),
     parent: t('Orang Tua / Wali', 'Guardian / Parent'),
     student: t('Siswa / Mahasiswa', 'Student / Learner'),
+    public: t('Publik / Pendaftar', 'Public / Visitor'),
   };
 
   const handleSaveUser = async (e: FormEvent) => {
@@ -228,6 +229,7 @@ export function RolesAndUsersPanel({
               <option value="staff">3. {roleLabels.staff}</option>
               <option value="parent">4. {roleLabels.parent}</option>
               <option value="student">5. {roleLabels.student}</option>
+              <option value="public">6. {roleLabels.public}</option>
             </select>
           </div>
           <div className="grid grid-cols-2 gap-2">

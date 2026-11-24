@@ -62,15 +62,19 @@ import { SCHOOL_ASSETS } from '../../data/seedData.ts';
 import { parseWordPressBackupFile } from '../../utils/wordpressImport.ts';
 import { useDemo } from '../../contexts/DemoContext.tsx';
 import type {
+  AcademicRepositoryItem,
   AccessCode,
   ApiKeyRecord,
   AuditLog,
   BackupJob,
+  DirectoryEntry,
+  FeatureFlagsConfig,
   GalleryCategory,
   GalleryItem,
   HelpArticle,
   HelpCategory,
   MediaAsset,
+  OpacBook,
   ParsedWordPressItem,
   Post,
   PostFormat,
@@ -98,6 +102,7 @@ import { DomainMultiTenantPanel } from '../admin/DomainMultiTenantPanel.tsx';
 import { RolesAndUsersPanel } from '../admin/RolesAndUsersPanel.tsx';
 import { ReportsEventsTicketsPanel } from '../admin/ReportsEventsTicketsPanel.tsx';
 import { DeveloperOpsPanel } from '../admin/DeveloperOpsPanel.tsx';
+import { UniversalLmsAdminPanel } from '../admin/UniversalLmsAdminPanel.tsx';
 
 interface AdminCmsViewProps {
   user: User | null;
@@ -108,6 +113,10 @@ interface AdminCmsViewProps {
   onClearRedirectError?: () => void;
   settings: SiteSettings;
   theme: ThemeConfig;
+  featureFlags: FeatureFlagsConfig;
+  directoryEntries: DirectoryEntry[];
+  opacBooks: OpacBook[];
+  academicRepos: AcademicRepositoryItem[];
   siteStats: SiteStats;
   hasFirestoreSeed: boolean;
   onNavigate: (view: RouteView) => void;
@@ -115,6 +124,7 @@ interface AdminCmsViewProps {
 
 type AdminTab =
   | 'posts'
+  | 'universal_lms'
   | 'appearance'
   | 'media_cdn'
   | 'roles'
@@ -134,6 +144,10 @@ export function AdminCmsView({
   onClearRedirectError,
   settings,
   theme,
+  featureFlags,
+  directoryEntries,
+  opacBooks,
+  academicRepos,
   siteStats,
   hasFirestoreSeed,
   onNavigate,
@@ -943,9 +957,13 @@ export function AdminCmsView({
     ...(isTeacherOrAdmin
       ? [{ id: 'posts' as AdminTab, label: `${t('Berita & Blog', 'News & Blog')} (${posts.length})` }]
       : []),
+    {
+      id: 'universal_lms',
+      label: t('Universal LMS (On/Off, OPAC, Jurnal)', 'Universal LMS & Modules'),
+    },
     ...(isAdmin ? [{ id: 'appearance' as AdminTab, label: t('Tema & Tampilan', 'Appearance & Themes') }] : []),
     { id: 'media_cdn', label: `${t('Media, CDN & Backup', 'Media, CDN & Backup')} (${mediaAssets.length})` },
-    ...(isAdmin ? [{ id: 'roles' as AdminTab, label: `${t('5 Peran & Kode', '5 Roles & Codes')} (${userRoles.length})` }] : []),
+    ...(isAdmin ? [{ id: 'roles' as AdminTab, label: `${t('6 Peran & Kode', 'Roles & Codes')} (${userRoles.length})` }] : []),
     {
       id: 'academic_support',
       label: isTeacherOrAdmin
@@ -1295,6 +1313,19 @@ export function AdminCmsView({
             )}
           </div>
         </div>
+      )}
+
+      {/* TAB: UNIVERSAL LMS & FEATURE SWITCHES */}
+      {activeTab === 'universal_lms' && (
+        <UniversalLmsAdminPanel
+          actorEmail={actorEmail}
+          actorRole={cmsRole}
+          featureFlags={featureFlags}
+          directoryEntries={directoryEntries}
+          opacBooks={opacBooks}
+          academicRepos={academicRepos}
+          onToast={showToast}
+        />
       )}
 
       {/* TAB: APPEARANCE & THEME EDITOR (ADMIN ONLY) */}

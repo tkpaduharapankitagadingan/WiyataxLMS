@@ -25,6 +25,7 @@ import {
   GET as handleTenantResolveGet,
   POST as handleTenantResolvePost,
 } from './api/tenant-resolve.ts';
+import { POST as handleNotifyEmailPost } from './api/notify-email.ts';
 
 function withSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
@@ -130,6 +131,11 @@ export default {
     if (pathname === '/api/tenant-resolve') {
       if (method === 'GET') return withSecurityHeaders(await handleTenantResolveGet(request, env));
       if (method === 'POST') return withSecurityHeaders(await handleTenantResolvePost(request, env));
+      return Response.json({ error: 'Method Not Allowed' }, { status: 405 });
+    }
+
+    if (pathname === '/api/notify-email') {
+      if (method === 'POST') return withSecurityHeaders(await handleNotifyEmailPost(request, env));
       return Response.json({ error: 'Method Not Allowed' }, { status: 405 });
     }
 

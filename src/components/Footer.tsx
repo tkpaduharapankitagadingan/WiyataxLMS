@@ -1,11 +1,12 @@
 import { Cloud, Eye, Lock, MapPin, MessageCircle, Server, UserCheck } from 'lucide-react';
-import type { RouteView, SiteSettings, SiteStats, UserRole } from '../types.ts';
+import type { FeatureFlagsConfig, RouteView, SiteSettings, SiteStats, UserRole } from '../types.ts';
 import { SCHOOL_ASSETS } from '../data/seedData.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 import { useDemo } from '../contexts/DemoContext.tsx';
 
 interface FooterProps {
   settings: SiteSettings;
+  featureFlags: FeatureFlagsConfig;
   isAdminLoggedIn: boolean;
   userRole?: UserRole | null;
   siteStats?: SiteStats;
@@ -14,6 +15,7 @@ interface FooterProps {
 
 export function Footer({
   settings,
+  featureFlags,
   isAdminLoggedIn,
   userRole,
   siteStats,
@@ -48,8 +50,8 @@ export function Footer({
             <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-md">
               {settings.address}.{' '}
               {t(
-                'Ditenagai platform white-label WiyataxLMS untuk portal akademik, LMS, admisi online, dan Open API.',
-                'Powered by WiyataxLMS white-label architecture for academic portals, online admissions, and Open REST APIs.'
+                'Ditenagai platform white-label WiyataxLMS untuk portal akademik, kelas virtual, OPAC perpustakaan, admisi online, dan Open API.',
+                'Powered by WiyataxLMS white-label architecture for virtual classrooms, library OPAC, online admissions, and Open REST APIs.'
               )}
             </p>
             <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium">
@@ -92,24 +94,72 @@ export function Footer({
                   {t('Beranda Institusi', 'Campus Home')}
                 </button>
               </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('profile')}
-                  className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
-                >
-                  {t('Profil, Pendidik & Galeri', 'Profile, Faculty & Gallery')}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('news')}
-                  className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
-                >
-                  {t('Berita & Artikel Edukasi', 'News & Insights')}
-                </button>
-              </li>
+              {featureFlags.virtualClass && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('class')}
+                    className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                  >
+                    {t('Virtual Class (/class)', 'Virtual Class (/class)')}
+                  </button>
+                </li>
+              )}
+              {featureFlags.multiRoleChat && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('chat')}
+                    className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                  >
+                    {t('Chat Lintas Peran (/chat)', 'Multi-Role Chat (/chat)')}
+                  </button>
+                </li>
+              )}
+              {(featureFlags.studentBlog || featureFlags.creatorPages) && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('creator')}
+                    className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                  >
+                    {t('Karya & Blog Siswa (/u)', 'Student Blogs (/u)')}
+                  </button>
+                </li>
+              )}
+              {featureFlags.openDirectory && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('directory')}
+                    className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                  >
+                    {t('Direktori Terbuka (/direktori)', 'Open Directory')}
+                  </button>
+                </li>
+              )}
+              {featureFlags.opacLibrary && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('opac')}
+                    className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                  >
+                    {t('Katalog OPAC Buku (/opac)', 'OPAC Library (/opac)')}
+                  </button>
+                </li>
+              )}
+              {featureFlags.journalRepo && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('journal')}
+                    className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                  >
+                    {t('Home Jurnal OJS & Skripsi (/jurnal)', 'Journals & Thesis Repo')}
+                  </button>
+                </li>
+              )}
               <li>
                 <button
                   type="button"
@@ -126,15 +176,6 @@ export function Footer({
                   className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
                 >
                   {t('Pusat Bantuan & AI FAQ', 'Help Center & AI FAQ')}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('ppdb')}
-                  className="text-slate-800 dark:text-slate-200 hover:text-[var(--school-primary,#4F46E5)] dark:hover:text-indigo-400 transition-colors cursor-pointer"
-                >
-                  {t('Pendaftaran', 'Admissions')} {settings.academicYear}
                 </button>
               </li>
               <li>

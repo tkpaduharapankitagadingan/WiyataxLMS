@@ -1,18 +1,39 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, FileText, Search } from 'lucide-react';
-import type { Post } from '../../types.ts';
+import type { User } from 'firebase/auth';
+import { ArrowLeft, ArrowRight, Edit3, FileText, Search } from 'lucide-react';
+import type { Post, RouteView, StudentPublication, UserRole } from '../../types.ts';
 import { SCHOOL_ASSETS } from '../../data/seedData.ts';
 import { sanitizeHtmlContent } from '../../utils/themeEngine.ts';
 import { useDemo } from '../../contexts/DemoContext.tsx';
 import { ResilientImage } from '../ResilientImage.tsx';
+import { CommentSection } from '../CommentSection.tsx';
 
 interface NewsBlogViewProps {
   posts: Post[];
+  studentPublications?: StudentPublication[];
   selectedPost: Post | null;
+  user?: User | null;
+  userRole?: UserRole | null;
+  commentsEnabled?: boolean;
+  studentBlogEnabled?: boolean;
   onSelectPost: (post: Post | null) => void;
+  onNavigate?: (
+    view: RouteView,
+    opts?: { creatorUsername?: string; creatorArticleSlug?: string }
+  ) => void;
 }
 
-export function NewsBlogView({ posts, selectedPost, onSelectPost }: NewsBlogViewProps) {
+export function NewsBlogView({
+  posts,
+  studentPublications = [],
+  selectedPost,
+  user = null,
+  userRole = null,
+  commentsEnabled = true,
+  studentBlogEnabled = true,
+  onSelectPost,
+  onNavigate,
+}: NewsBlogViewProps) {
   const { lang, t } = useDemo();
   const [typeFilter, setTypeFilter] = useState<'all' | 'news' | 'blog'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -145,6 +166,14 @@ export function NewsBlogView({ posts, selectedPost, onSelectPost }: NewsBlogView
           </div>
         )}
 
+        <CommentSection
+          targetType="post"
+          targetId={selectedPost.id}
+          enabled={commentsEnabled}
+          user={user}
+          userRole={userRole}
+        />
+
         {/* Related Articles */}
         {related.length > 0 && (
           <section className="mt-16 pt-10 border-t border-slate-200 dark:border-slate-800">
@@ -184,9 +213,21 @@ export function NewsBlogView({ posts, selectedPost, onSelectPost }: NewsBlogView
         <p className="text-xs uppercase tracking-widest text-[var(--school-accent,#0284C7)] font-semibold">
           {t('Publikasi & Literasi Akademik', 'Campus Journal & Announcements')}
         </p>
-        <h1 className="font-serif text-3xl sm:text-5xl font-semibold text-slate-900 dark:text-slate-50">
-          {t('Portal Berita & Blog Komunitas', 'News & Learning Blog Portal')}
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="font-serif text-3xl sm:text-5xl font-semibold text-slate-900 dark:text-slate-50">
+            {t('Portal Berita & Blog Komunitas', 'News & Learning Blog Portal')}
+          </h1>
+          {studentBlogEnabled && onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('creator')}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[var(--school-primary,#4F46E5)] text-white rounded-lg cursor-pointer"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              {t('Ruang Karya Siswa (/u)', 'Student Blogs (/u)')}
+            </button>
+          )}
+        </div>
         <p className="text-base text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
           {t(
             'Kumpulan pengumuman resmi institusi, laporan kegiatan pembelajaran, serta artikel edukasi digital untuk siswa, dosen/guru, dan wali.',
@@ -323,6 +364,68 @@ export function NewsBlogView({ posts, selectedPost, onSelectPost }: NewsBlogView
           </button>
         </div>
       )}
+
+      {/* Curated Student Publications Approved for Main Blog */}
+      {studentBlogEnabled &&
+        onNavigate &&
+        studentPublications.filter((sp) => sp.targetPlacement === 'main_blog' || sp.targetPlacement === 'both')
+          .length > 0 && (
+          <section className="pt-8 border-t border-slate-200 dark:border-slate-800 space-y-5">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-xs uppercase tracking-widest text-[var(--school-accent,#0284C7)] font-semibold">
+                  {t('Karya Siswa Terkurasi Guru', 'Teacher-Approved Student Works')}
+                </p>
+                <h2 className="font-serif text-2xl font-semibold text-slate-900 dark:text-slate-50">
+                  {t('Artikel Pilihan dari Ruang Kreator (/u)', 'Featured Student Publications')}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('creator')}
+                className="text-xs font-semibold text-[var(--school-primary,#4F46E5)] hover:underline cursor-pointer"
+              >
+                {t('Lihat Semua Karya Siswa →', 'Browse All Student Works →')}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {studentPublications
+                .filter((sp) => sp.targetPlacement === 'main_blog' || sp.targetPlacement === 'both')
+                .slice(0, 6)
+                .map((sp) => (
+                  <article
+                    key={sp.id}
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-3"
+                  >
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-mono text-[var(--school-accent,#0284C7)]">
+                        /u/{sp.authorUsername} · {sp.category}
+                      </p>
+                      <h3 className="font-serif text-lg font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                        {sp.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-3">
+                        {sp.excerpt}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate('creator', {
+                          creatorUsername: sp.authorUsername,
+                          creatorArticleSlug: sp.urlSlug,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--school-primary,#4F46E5)] hover:underline cursor-pointer self-start"
+                    >
+                      {t('Baca Karya Siswa', 'Read Student Article')}
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </article>
+                ))}
+            </div>
+          </section>
+        )}
     </div>
   );
 }

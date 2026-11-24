@@ -109,6 +109,74 @@ export async function resolveUserRoleByEmail(
   return { role: null, assignment: null };
 }
 
+export async function ensurePublicVisitorRole(
+  email: string | null | undefined,
+  displayName: string | null | undefined
+): Promise<{ role: UserRole | null; assignment: UserRoleAssignment | null }> {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail) return { role: null, assignment: null };
+
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified || currentUser.email?.toLowerCase() !== cleanEmail) {
+    return { role: null, assignment: null };
+  }
+
+  const docRef = doc(db, 'user_roles', cleanEmail);
+  try {
+    const existing = await getDoc(docRef);
+    if (existing.exists()) {
+      const data = existing.data();
+      if (data.status === 'active') {
+        const assignment: UserRoleAssignment = {
+          id: existing.id,
+          email: String(data.email || cleanEmail),
+          displayName: String(data.displayName || cleanEmail),
+          role: data.role as UserRole,
+          status: 'active',
+          classGroup: data.classGroup ? String(data.classGroup) : undefined,
+          linkedStudentName: data.linkedStudentName ? String(data.linkedStudentName) : undefined,
+          notes: data.notes ? String(data.notes) : undefined,
+          updatedBy: String(data.updatedBy || ''),
+          createdAt: toDate(data.createdAt),
+          updatedAt: toDate(data.updatedAt),
+        };
+        return { role: assignment.role, assignment };
+      }
+      return { role: null, assignment: null };
+    }
+
+    const safeName = (displayName || cleanEmail.split('@')[0] || 'Pengunjung')
+      .trim()
+      .slice(0, 120);
+    await setDoc(docRef, {
+      email: cleanEmail,
+      displayName: safeName,
+      role: 'public',
+      status: 'active',
+      notes: 'Auto-registered Google visitor/applicant',
+      updatedBy: cleanEmail,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      role: 'public',
+      assignment: {
+        id: cleanEmail,
+        email: cleanEmail,
+        displayName: safeName,
+        role: 'public',
+        status: 'active',
+        updatedBy: cleanEmail,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    };
+  } catch {
+    return { role: null, assignment: null };
+  }
+}
+
 export function subscribeUserRoles(
   onData: (rows: UserRoleAssignment[]) => void,
   onError?: (err: unknown) => void

@@ -24,10 +24,21 @@ import type {
   Teacher,
 } from '../types.ts';
 import {
+  DEFAULT_FEATURE_FLAGS,
   DEFAULT_SITE_SETTINGS,
+  INITIAL_ACADEMIC_REPOS,
+  INITIAL_ASSIGNMENTS,
+  INITIAL_ATTENDANCE,
+  INITIAL_COURSES,
+  INITIAL_CREATOR_PROFILES,
+  INITIAL_DIRECTORY_ENTRIES,
+  INITIAL_DISCUSSIONS,
   INITIAL_GALLERY,
   INITIAL_HELP_ARTICLES,
+  INITIAL_OPAC_BOOKS,
   INITIAL_POSTS,
+  INITIAL_QUIZZES,
+  INITIAL_STUDENT_PUBLICATIONS,
   INITIAL_TEACHERS,
 } from '../data/seedData.ts';
 
@@ -838,6 +849,248 @@ export async function seedInitialDataToFirestore(): Promise<void> {
         eventDate: item.eventDate,
         order: item.order,
         published: item.published,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  const flagsRef = doc(db, 'feature_flags', 'main');
+  const flagsSnap = await getDoc(flagsRef);
+  if (!flagsSnap.exists()) {
+    batch.set(flagsRef, {
+      virtualClass: DEFAULT_FEATURE_FLAGS.virtualClass,
+      multiRoleChat: DEFAULT_FEATURE_FLAGS.multiRoleChat,
+      studentBlog: DEFAULT_FEATURE_FLAGS.studentBlog,
+      creatorPages: DEFAULT_FEATURE_FLAGS.creatorPages,
+      openDirectory: DEFAULT_FEATURE_FLAGS.openDirectory,
+      opacLibrary: DEFAULT_FEATURE_FLAGS.opacLibrary,
+      journalRepo: DEFAULT_FEATURE_FLAGS.journalRepo,
+      publicComments: DEFAULT_FEATURE_FLAGS.publicComments,
+      emailNotifications: DEFAULT_FEATURE_FLAGS.emailNotifications,
+      directoryAccessMode: DEFAULT_FEATURE_FLAGS.directoryAccessMode,
+      emailWebhookUrl: DEFAULT_FEATURE_FLAGS.emailWebhookUrl || '',
+      emailSenderLabel: DEFAULT_FEATURE_FLAGS.emailSenderLabel || 'WiyataxLMS Academic Notification',
+      updatedBy: 'seed@wiyataxlms.dev',
+      updatedAt: serverTimestamp(),
+    });
+    writeCount += 1;
+  }
+
+  for (const prof of INITIAL_CREATOR_PROFILES) {
+    const ref = doc(db, 'creator_profiles', prof.username);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        username: prof.username,
+        ownerUid: prof.ownerUid,
+        displayName: prof.displayName,
+        headline: prof.headline,
+        bio: prof.bio || '',
+        role: prof.role,
+        classOrDept: prof.classOrDept || '',
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  for (const course of INITIAL_COURSES) {
+    const ref = doc(db, 'lms_courses', sanitizeId(course.id));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        code: course.code,
+        title: course.title,
+        subject: course.subject,
+        description: course.description,
+        instructorName: course.instructorName,
+        instructorEmail: course.instructorEmail,
+        cohortLabel: course.cohortLabel,
+        published: course.published,
+        allowSelfEnroll: course.allowSelfEnroll,
+        certificateEnabled: course.certificateEnabled,
+        modules: course.modules,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  for (const asg of INITIAL_ASSIGNMENTS) {
+    const ref = doc(db, 'lms_courses', sanitizeId(asg.courseId), 'assignments', sanitizeId(asg.id));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        courseId: asg.courseId,
+        title: asg.title,
+        instructions: asg.instructions,
+        dueDate: asg.dueDate,
+        maxScore: asg.maxScore,
+        rubricSummary: asg.rubricSummary || '',
+        published: asg.published,
+        createdByEmail: asg.createdByEmail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  for (const qz of INITIAL_QUIZZES) {
+    const ref = doc(db, 'lms_courses', sanitizeId(qz.courseId), 'quizzes', sanitizeId(qz.id));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        courseId: qz.courseId,
+        title: qz.title,
+        description: qz.description,
+        durationMinutes: qz.durationMinutes,
+        passingScore: qz.passingScore,
+        published: qz.published,
+        questions: qz.questions,
+        createdByEmail: qz.createdByEmail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  for (const att of INITIAL_ATTENDANCE) {
+    const ref = doc(db, 'lms_courses', sanitizeId(att.courseId), 'attendance', sanitizeId(att.id));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        courseId: att.courseId,
+        sessionTitle: att.sessionTitle,
+        sessionDate: att.sessionDate,
+        meetingNumber: att.meetingNumber,
+        records: att.records,
+        recordedByEmail: att.recordedByEmail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  for (const disc of INITIAL_DISCUSSIONS) {
+    const ref = doc(db, 'lms_courses', sanitizeId(disc.courseId), 'discussions', sanitizeId(disc.id));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        courseId: disc.courseId,
+        title: disc.title,
+        body: disc.body,
+        authorUid: disc.authorUid,
+        authorName: disc.authorName,
+        authorRole: disc.authorRole,
+        pinned: disc.pinned,
+        resolved: disc.resolved,
+        replies: disc.replies,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  for (const pub of INITIAL_STUDENT_PUBLICATIONS) {
+    const ref = doc(db, 'student_publications', sanitizeId(pub.id));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        title: pub.title,
+        slug: pub.slug,
+        publishedDate: pub.publishedDate,
+        urlSlug: pub.urlSlug,
+        authorUsername: pub.authorUsername,
+        authorName: pub.authorName,
+        authorUid: pub.authorUid,
+        classGroup: pub.classGroup,
+        category: pub.category,
+        excerpt: pub.excerpt,
+        content: pub.content,
+        format: pub.format,
+        coverImage: pub.coverImage || '',
+        targetPlacement: pub.targetPlacement,
+        status: pub.status,
+        reviewerName: pub.reviewerName || '',
+        reviewerNote: pub.reviewerNote || '',
+        readMinutes: pub.readMinutes,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  for (const dir of INITIAL_DIRECTORY_ENTRIES) {
+    const ref = doc(db, 'directory_entries', sanitizeId(dir.id));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        title: dir.title,
+        category: dir.category,
+        summary: dir.summary,
+        authorOrUnit: dir.authorOrUnit,
+        resourceUrl: dir.resourceUrl || '',
+        visibility: dir.visibility,
+        published: dir.published,
+        createdBy: dir.createdBy,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  for (const book of INITIAL_OPAC_BOOKS) {
+    const ref = doc(db, 'opac_books', sanitizeId(book.id));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        title: book.title,
+        author: book.author,
+        isbn: book.isbn,
+        ddcCode: book.ddcCode,
+        category: book.category,
+        publisher: book.publisher,
+        publishYear: book.publishYear,
+        shelfLocation: book.shelfLocation,
+        format: book.format,
+        ebookUrl: book.ebookUrl || '',
+        coverUrl: book.coverUrl || '',
+        totalCopies: book.totalCopies,
+        availableCopies: book.availableCopies,
+        synopsis: book.synopsis,
+        published: book.published,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      writeCount += 1;
+    }
+  }
+
+  for (const repo of INITIAL_ACADEMIC_REPOS) {
+    const ref = doc(db, 'academic_repositories', sanitizeId(repo.id));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      batch.set(ref, {
+        repoType: repo.repoType,
+        title: repo.title,
+        subtitleOrJournal: repo.subtitleOrJournal,
+        authors: repo.authors,
+        year: repo.year,
+        facultyOrUnit: repo.facultyOrUnit,
+        abstract: repo.abstract,
+        externalUrl: repo.externalUrl,
+        issnOrIdentifier: repo.issnOrIdentifier,
+        isDummyShowcase: repo.isDummyShowcase,
+        published: repo.published,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });

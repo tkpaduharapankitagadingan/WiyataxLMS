@@ -49,7 +49,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "teacher", "staff", "parent", "student"]
+          "enum": ["admin", "teacher", "staff", "parent", "student", "public"]
         },
         "status": {
           "type": "string",
@@ -900,6 +900,456 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "FeatureFlagsConfig": {
+      "title": "FeatureFlagsConfig",
+      "description": "Admin-controlled on/off module feature switches, directory access level, and optional email webhook configuration.",
+      "type": "object",
+      "properties": {
+        "virtualClass": { "type": "boolean" },
+        "multiRoleChat": { "type": "boolean" },
+        "studentBlog": { "type": "boolean" },
+        "creatorPages": { "type": "boolean" },
+        "openDirectory": { "type": "boolean" },
+        "opacLibrary": { "type": "boolean" },
+        "journalRepo": { "type": "boolean" },
+        "publicComments": { "type": "boolean" },
+        "emailNotifications": { "type": "boolean" },
+        "directoryAccessMode": { "type": "string", "enum": ["public", "logged_in_only", "internal_only"] },
+        "emailWebhookUrl": { "type": "string", "maxLength": 500 },
+        "emailSenderLabel": { "type": "string", "maxLength": 120 },
+        "updatedBy": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "virtualClass",
+        "multiRoleChat",
+        "studentBlog",
+        "creatorPages",
+        "openDirectory",
+        "opacLibrary",
+        "journalRepo",
+        "publicComments",
+        "emailNotifications",
+        "directoryAccessMode",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "CreatorProfile": {
+      "title": "CreatorProfile",
+      "description": "Public creator showcase profile for /u/$user without PII.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "headline": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "bio": { "type": "string", "maxLength": 600 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "staff", "parent", "student", "public"] },
+        "classOrDept": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "ownerUid", "displayName", "headline", "bio", "role", "updatedAt"]
+    },
+    "LmsCourse": {
+      "title": "LmsCourse",
+      "description": "Virtual Class course container (Moodle x Google Classroom hybrid).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "instructorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "instructorEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "cohortLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "published": { "type": "boolean" },
+        "allowSelfEnroll": { "type": "boolean" },
+        "certificateEnabled": { "type": "boolean" },
+        "modules": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "title",
+        "subject",
+        "description",
+        "instructorName",
+        "instructorEmail",
+        "cohortLabel",
+        "published",
+        "allowSelfEnroll",
+        "certificateEnabled",
+        "modules",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LmsEnrollment": {
+      "title": "LmsEnrollment",
+      "description": "Course membership index and Master Gate record.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courseCode": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "courseTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "userEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["instructor", "student", "observer"] },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "courseCode", "courseTitle", "userEmail", "userUid", "displayName", "role", "status", "joinedAt"]
+    },
+    "LmsAssignment": {
+      "title": "LmsAssignment",
+      "description": "Virtual class assignment with rubric, due date, and attachments.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "instructions": { "type": "string", "minLength": 5, "maxLength": 5000 },
+        "dueDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "maxScore": { "type": "number" },
+        "attachmentUrl": { "type": "string", "maxLength": 1500 },
+        "rubricSummary": { "type": "string", "maxLength": 800 },
+        "published": { "type": "boolean" },
+        "createdByEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "title", "instructions", "dueDate", "maxScore", "published", "createdByEmail", "createdAt", "updatedAt"]
+    },
+    "LmsSubmission": {
+      "title": "LmsSubmission",
+      "description": "Student assignment upload and teacher score/feedback.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignmentTitle": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "textAnswer": { "type": "string", "maxLength": 8000 },
+        "submissionUrl": { "type": "string", "maxLength": 1500 },
+        "fileName": { "type": "string", "maxLength": 220 },
+        "storageProvider": { "type": "string", "enum": ["r2", "firebase", "google_drive", "external_link", "text_only"] },
+        "score": { "type": "number" },
+        "feedback": { "type": "string", "maxLength": 1200 },
+        "gradedBy": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["submitted", "graded", "needs_revision"] },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "assignmentId", "assignmentTitle", "studentUid", "studentEmail", "studentName", "storageProvider", "status", "submittedAt", "updatedAt"]
+    },
+    "LmsQuiz": {
+      "title": "LmsQuiz",
+      "description": "Auto-graded multiple choice CBT quiz in Virtual Class.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 800 },
+        "durationMinutes": { "type": "number" },
+        "passingScore": { "type": "number" },
+        "published": { "type": "boolean" },
+        "questions": { "type": "array" },
+        "createdByEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "title", "description", "durationMinutes", "passingScore", "published", "questions", "createdByEmail", "createdAt", "updatedAt"]
+    },
+    "LmsQuizAttempt": {
+      "title": "LmsQuizAttempt",
+      "description": "Submitted student CBT quiz attempt and auto-computed score.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "quizTitle": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "answers": { "type": "array" },
+        "scorePercent": { "type": "number" },
+        "earnedPoints": { "type": "number" },
+        "totalPoints": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "quizId", "quizTitle", "studentUid", "studentEmail", "studentName", "answers", "scorePercent", "earnedPoints", "totalPoints", "passed", "submittedAt"]
+    },
+    "LmsAttendanceSession": {
+      "title": "LmsAttendanceSession",
+      "description": "Digital class session attendance log.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sessionTitle": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "sessionDate": { "type": "string", "minLength": 8, "maxLength": 24 },
+        "meetingNumber": { "type": "number" },
+        "records": { "type": "array" },
+        "recordedByEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "sessionTitle", "sessionDate", "meetingNumber", "records", "recordedByEmail", "createdAt", "updatedAt"]
+    },
+    "LmsDiscussionThread": {
+      "title": "LmsDiscussionThread",
+      "description": "Structured course Q&A discussion thread.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "body": { "type": "string", "minLength": 5, "maxLength": 4000 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "authorRole": { "type": "string", "enum": ["admin", "teacher", "staff", "parent", "student", "public"] },
+        "pinned": { "type": "boolean" },
+        "resolved": { "type": "boolean" },
+        "replies": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "title", "body", "authorUid", "authorName", "authorRole", "pinned", "resolved", "replies", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Multi-role direct or channel chat thread.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "channelType": { "type": "string", "enum": ["direct", "course", "role_channel"] },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "participantEmails": { "type": "array" },
+        "participantLabels": { "type": "array" },
+        "allowedRoles": { "type": "array" },
+        "lastMessageText": { "type": "string", "maxLength": 600 },
+        "lastSenderEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "lastSenderName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "lastSenderRole": { "type": "string", "enum": ["admin", "teacher", "staff", "parent", "student", "public"] },
+        "createdByEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "channelType", "participantEmails", "participantLabels", "lastMessageText", "lastSenderEmail", "lastSenderName", "lastSenderRole", "createdByEmail", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time message inside a chat thread.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["admin", "teacher", "staff", "parent", "student", "public"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2500 },
+        "attachmentUrl": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "senderUid", "senderEmail", "senderName", "senderRole", "body", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app notification with email dispatch audit state.",
+      "type": "object",
+      "properties": {
+        "recipientEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["assignment_new", "assignment_graded", "quiz_published", "blog_review", "chat_message", "opac_loan"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "targetRoute": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "read": { "type": "boolean" },
+        "emailStatus": { "type": "string", "enum": ["not_sent", "sent", "queued_webhook", "skipped", "failed"] },
+        "createdByEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientEmail", "type", "title", "body", "targetRoute", "read", "emailStatus", "createdByEmail", "createdAt"]
+    },
+    "StudentPublication": {
+      "title": "StudentPublication",
+      "description": "Teacher-moderated student blog/creator publication routed to /u/$user/$judul-tanggal or main blog.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "slug": { "type": "string", "minLength": 3, "maxLength": 140, "pattern": "^[a-z0-9\\-]+$" },
+        "publishedDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "urlSlug": { "type": "string", "minLength": 12, "maxLength": 160, "pattern": "^[a-z0-9\\-]+$" },
+        "authorUsername": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "classGroup": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "excerpt": { "type": "string", "minLength": 10, "maxLength": 420 },
+        "content": { "type": "string", "minLength": 20, "maxLength": 45000 },
+        "format": { "type": "string", "enum": ["text", "html"] },
+        "coverImage": { "type": "string", "maxLength": 1000 },
+        "targetPlacement": { "type": "string", "enum": ["creator_page", "main_blog", "both"] },
+        "status": { "type": "string", "enum": ["draft", "pending_review", "approved", "needs_revision", "rejected"] },
+        "reviewerName": { "type": "string", "maxLength": 120 },
+        "reviewerNote": { "type": "string", "maxLength": 600 },
+        "readMinutes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "slug",
+        "publishedDate",
+        "urlSlug",
+        "authorUsername",
+        "authorName",
+        "authorUid",
+        "classGroup",
+        "category",
+        "excerpt",
+        "content",
+        "format",
+        "targetPlacement",
+        "status",
+        "readMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PostComment": {
+      "title": "PostComment",
+      "description": "Authenticated reader comment (supporting public & internal roles) without public PII.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["post", "student_publication"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "authorRole": { "type": "string", "enum": ["admin", "teacher", "staff", "parent", "student", "public"] },
+        "authorUsername": { "type": "string", "maxLength": 32 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["published", "hidden"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetType", "targetId", "authorUid", "authorName", "authorRole", "body", "status", "createdAt"]
+    },
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Tiered Open Directory resource entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Silabus & Kurikulum", "Karya Siswa", "Unit & Pengajar", "Sumber Belajar Terbuka"] },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "authorOrUnit": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "resourceUrl": { "type": "string", "maxLength": 1000 },
+        "visibility": { "type": "string", "enum": ["public", "logged_in_only", "internal_only"] },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "summary", "authorOrUnit", "visibility", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "OpacBook": {
+      "title": "OpacBook",
+      "description": "School OPAC physical & e-book library catalog item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "author": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "isbn": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "ddcCode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "publisher": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "publishYear": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "shelfLocation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "format": { "type": "string", "enum": ["Fisik", "E-Book", "Hybrid"] },
+        "ebookUrl": { "type": "string", "maxLength": 1000 },
+        "coverUrl": { "type": "string", "maxLength": 1000 },
+        "totalCopies": { "type": "number" },
+        "availableCopies": { "type": "number" },
+        "synopsis": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "author",
+        "isbn",
+        "ddcCode",
+        "category",
+        "publisher",
+        "publishYear",
+        "shelfLocation",
+        "format",
+        "totalCopies",
+        "availableCopies",
+        "synopsis",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OpacLoanRequest": {
+      "title": "OpacLoanRequest",
+      "description": "OPAC book borrow/reservation request.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bookTitle": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requesterEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "requesterName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "requesterRole": { "type": "string", "enum": ["admin", "teacher", "staff", "parent", "student", "public"] },
+        "status": { "type": "string", "enum": ["Menunggu", "Dipinjam", "Dikembalikan", "Ditolak"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "dueDate": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "bookTitle", "requesterUid", "requesterEmail", "requesterName", "requesterRole", "status", "createdAt", "updatedAt"]
+    },
+    "AcademicRepositoryItem": {
+      "title": "AcademicRepositoryItem",
+      "description": "OJS academic journal link or Open Thesis Repository entry.",
+      "type": "object",
+      "properties": {
+        "repoType": { "type": "string", "enum": ["journal_ojs", "thesis_repository"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "subtitleOrJournal": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "authors": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "year": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "facultyOrUnit": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "abstract": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "externalUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "issnOrIdentifier": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "isDummyShowcase": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "repoType",
+        "title",
+        "subtitleOrJournal",
+        "authors",
+        "year",
+        "facultyOrUnit",
+        "abstract",
+        "externalUrl",
+        "issnOrIdentifier",
+        "isDummyShowcase",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -909,7 +1359,7 @@
     },
     "/user_roles/{userEmail}": {
       "schema": { "$ref": "#/entities/UserRoleAssignment" },
-      "description": "Dynamic 5-role RBAC directory managed by school admin."
+      "description": "Dynamic 6-role RBAC directory managed by school admin (including public visitor role)."
     },
     "/access_codes/{codeId}": {
       "schema": { "$ref": "#/entities/AccessCode" },
@@ -994,6 +1444,86 @@
     "/tenant_domains/{hostname}": {
       "schema": { "$ref": "#/entities/TenantDomain" },
       "description": "Multi-tenant SaaS subdomain and custom domain bindings keyed by lowercase FQDN."
+    },
+    "/feature_flags/{flagId}": {
+      "schema": { "$ref": "#/entities/FeatureFlagsConfig" },
+      "description": "Admin feature switches enabling/disabling LMS modules and Open Directory access mode."
+    },
+    "/creator_profiles/{username}": {
+      "schema": { "$ref": "#/entities/CreatorProfile" },
+      "description": "Public student/creator page profile keyed by normalized username without PII."
+    },
+    "/lms_courses/{courseId}": {
+      "schema": { "$ref": "#/entities/LmsCourse" },
+      "description": "Virtual Class courses (Moodle x Google Classroom hybrid)."
+    },
+    "/lms_courses/{courseId}/members/{memberEmail}": {
+      "schema": { "$ref": "#/entities/LmsEnrollment" },
+      "description": "Master Gate membership doc per course keyed by lowercase email."
+    },
+    "/lms_courses/{courseId}/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/LmsAssignment" },
+      "description": "Assignments inside a virtual class."
+    },
+    "/lms_courses/{courseId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/LmsSubmission" },
+      "description": "Student assignment submissions and teacher grading."
+    },
+    "/lms_courses/{courseId}/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/LmsQuiz" },
+      "description": "Auto-graded CBT multiple choice quizzes."
+    },
+    "/lms_courses/{courseId}/quiz_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/LmsQuizAttempt" },
+      "description": "Submitted student quiz attempts and auto-graded scores."
+    },
+    "/lms_courses/{courseId}/attendance/{sessionId}": {
+      "schema": { "$ref": "#/entities/LmsAttendanceSession" },
+      "description": "Digital attendance records per class session."
+    },
+    "/lms_courses/{courseId}/discussions/{threadId}": {
+      "schema": { "$ref": "#/entities/LmsDiscussionThread" },
+      "description": "Course Q&A discussion forum threads."
+    },
+    "/lms_enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/LmsEnrollment" },
+      "description": "Top-level enrollment index synced atomically with course members Master Gate."
+    },
+    "/chat_threads/{threadId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Multi-role direct & channel chat threads."
+    },
+    "/chat_threads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages inside a chat thread."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User web & email notifications."
+    },
+    "/student_publications/{pubId}": {
+      "schema": { "$ref": "#/entities/StudentPublication" },
+      "description": "Student-authored blog posts moderated by teachers for /u/$user/$judul-tanggal or main blog."
+    },
+    "/post_comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Reader comments (including public role) on posts and student publications."
+    },
+    "/directory_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Open Directory catalog entries with 3-tier visibility."
+    },
+    "/opac_books/{bookId}": {
+      "schema": { "$ref": "#/entities/OpacBook" },
+      "description": "Integrated school OPAC book & e-book catalog."
+    },
+    "/opac_loans/{loanId}": {
+      "schema": { "$ref": "#/entities/OpacLoanRequest" },
+      "description": "OPAC library borrow reservation requests."
+    },
+    "/academic_repositories/{repoId}": {
+      "schema": { "$ref": "#/entities/AcademicRepositoryItem" },
+      "description": "OJS journal home and Open Thesis/Skripsi repository links & entries."
     }
   }
 }

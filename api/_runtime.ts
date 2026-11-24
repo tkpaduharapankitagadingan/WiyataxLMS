@@ -513,3 +513,153 @@ export async function verifyFirebaseStaffToken(
     };
   }
 }
+
+export type VerifiedAppRole = 'admin' | 'teacher' | 'staff' | 'student' | 'parent' | 'public';
+
+export async function verifyFirebaseUserToken(
+  request: Request,
+  env?: WorkerEnv,
+  allowedRoles: VerifiedAppRole[] = ['admin', 'teacher', 'staff', 'student', 'parent']
+): Promise<
+  | { ok: true; uid: string; email: string; role: VerifiedAppRole }
+  | { ok: false; status: number; error: string }
+> {
+  const authHeader = request.headers.get('authorization') || '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  const token = match?.[1]?.trim();
+  if (!token) {
+    return { ok: false, status: 401, error: 'Missing Authorization Bearer token.' };
+  }
+
+  const { projectId, firestoreBaseUrl } = getFirebaseTargets(env);
+  if (!projectId) {
+    return { ok: false, status: 500, error: 'Firebase project ID not configured.' };
+  }
+
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return { ok: false, status: 401, error: 'Malformed Firebase ID token.' };
+  }
+
+  try {
+    const header = decodeJwtPart<{ alg?: string; kid?: string }>(parts[0]);
+    const payload = decodeJwtPart<{
+      aud?: string;
+      iss?: string;
+      sub?: string;
+      email?: string;
+      email_verified?: boolean;
+      exp?: number;
+      iat?: number;
+    }>(parts[1]);
+
+    if (header.alg !== 'RS256' || !header.kid) {
+      return { ok: false, status: 401, error: 'Unsupported token signature algorithm.' };
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      payload.aud !== projectId ||
+      payload.iss !== `https://securetoken.google.com/${projectId}` ||
+      !payload.sub ||
+      !payload.exp ||
+      payload.exp <= nowSec ||
+      (payload.iat && payload.iat > nowSec + 300)
+    ) {
+      return { ok: false, status: 401, error: 'Expired or invalid Firebase ID token claims.' };
+    }
+
+    if (!payload.email || payload.email_verified !== true) {
+      return { ok: false, status: 403, error: 'Verified email claim is required.' };
+    }
+
+    const jwks = await getFirebasePublicJwks();
+    const matchedJwk = jwks.find((k) => k.kid === header.kid);
+    if (!matchedJwk) {
+      return { ok: false, status: 401, error: 'Signing key not found in Google JWKS.' };
+    }
+
+    const cryptoKey = await crypto.subtle.importKey(
+      'jwk',
+      {
+        kty: matchedJwk.kty,
+        n: matchedJwk.n,
+        e: matchedJwk.e,
+        alg: 'RS256',
+        ext: true,
+      },
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+
+    const signedData = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const signature = base64UrlToUint8Array(parts[2]);
+    const validSig = await crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5',
+      cryptoKey,
+      signature.buffer as ArrayBuffer,
+      signedData
+    );
+
+    if (!validSig) {
+      return { ok: false, status: 401, error: 'Invalid Firebase ID token signature.' };
+    }
+
+    const email = payload.email.trim().toLowerCase();
+    const uid = payload.sub;
+
+    let resolvedRole: VerifiedAppRole | null = null;
+    if (email === BOOTSTRAP_OWNER_EMAIL) {
+      resolvedRole = 'admin';
+    } else {
+      const roleRes = await fetch(
+        `${firestoreBaseUrl}/user_roles/${encodeURIComponent(email)}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (roleRes.ok) {
+        const doc = (await roleRes.json()) as {
+          fields?: {
+            status?: { stringValue?: string };
+            role?: { stringValue?: string };
+          };
+        };
+        const status = doc.fields?.status?.stringValue;
+        const role = doc.fields?.role?.stringValue;
+        if (
+          status === 'active' &&
+          (role === 'admin' ||
+            role === 'teacher' ||
+            role === 'staff' ||
+            role === 'student' ||
+            role === 'parent' ||
+            role === 'public')
+        ) {
+          resolvedRole = role;
+        }
+      }
+
+      if (!resolvedRole) {
+        const legacyRes = await fetch(
+          `${firestoreBaseUrl}/admins/${encodeURIComponent(uid)}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (legacyRes.ok) {
+          resolvedRole = 'admin';
+        }
+      }
+    }
+
+    if (!resolvedRole || !allowedRoles.includes(resolvedRole)) {
+      return { ok: false, status: 403, error: 'Insufficient user permissions for this action.' };
+    }
+
+    return { ok: true, uid, email, role: resolvedRole };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 401,
+      error: err instanceof Error ? err.message : 'Firebase token verification failed.',
+    };
+  }
+}
